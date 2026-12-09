@@ -3,8 +3,8 @@ import type { NextRequest } from 'next/server'
 import { createContext } from '@/trpc/context'
 import { appRouter } from '@/trpc/routers/_app'
 
-const handler = (req: NextRequest) =>
-  fetchRequestHandler({
+const handler = async (req: NextRequest) => {
+  return fetchRequestHandler({
     endpoint: '/api/trpc',
     req,
     router: appRouter,
@@ -14,5 +14,6 @@ const handler = (req: NextRequest) =>
         ? ({ path, error }) => console.error(`tRPC failed on ${path ?? '<unknown>'}: ${error.message}`)
         : undefined,
   })
+}
 
 export { handler as GET, handler as POST }

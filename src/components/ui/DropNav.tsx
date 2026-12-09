@@ -2,431 +2,219 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSession } from 'next-auth/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, ChevronDown, Menu, X } from 'lucide-react'
-import { BrandMark } from '@/components/BrandMark'
-import { COPY, NAV_QUICK_LINKS } from '@/lib/copy'
-import { cn } from '@/lib/cn'
+import { usePortfolioMode } from '@/components/PortfolioMode'
+import { ButtonLink, IconButton } from '@/components/sifui/Button'
+import { Icon } from '@/components/sifui/Icon'
 
-type DropNavProps = {
-  className?: string
-  sticky?: boolean
-  heroUnderNav?: boolean
+function isMenuOpen(element: HTMLElement) {
+  return typeof element.showPopover === 'function'
+    ? element.matches(':popover-open')
+    : element.dataset.fallbackOpen === 'true'
 }
 
-function ExternalIcon({ className }: { className?: string }) {
-  return <ArrowUpRight className={cn('h-4 w-4 shrink-0 opacity-70', className)} strokeWidth={1.5} />
+function hideMenu(element: HTMLElement) {
+  if (typeof element.showPopover === 'function' && isMenuOpen(element)) {
+    element.hidePopover()
+  }
+  delete element.dataset.fallbackOpen
 }
 
-export function DropNav({ className, sticky = true }: DropNavProps) {
-  const { data: session } = useSession()
+export function DropNav() {
   const pathname = usePathname()
-  const isOrganizer = session?.user?.role === 'ORGANIZER' || session?.user?.role === 'ADMIN'
-  const [megaOpen, setMegaOpen] = useState(false)
-  const [megaRendered, setMegaRendered] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [mobileRendered, setMobileRendered] = useState(false)
-  const [navBarHeight, setNavBarHeight] = useState(72)
-  const [overBrightSurface, setOverBrightSurface] = useState(false)
-  const navRef = useRef<HTMLElement>(null)
-  const barRef = useRef<HTMLDivElement>(null)
-  const scrimRef = useRef<HTMLDivElement>(null)
-  const megaPanelRef = useRef<HTMLDivElement>(null)
-  const mobileScrimRef = useRef<HTMLDivElement>(null)
-  const mobileDrawerRef = useRef<HTMLDivElement>(null)
+  const { data: session } = useSession()
+  const preview = usePortfolioMode()
+  const isNight = useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange)
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-mode'],
+      })
+      return () => observer.disconnect()
+    },
+    () => document.documentElement.dataset.mode === 'night',
+    () => false,
+  )
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useRef<HTMLElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const header = useRef<HTMLElement>(null)
+  const [prevPathname, setPrevPathname] = useState(pathname)
+
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname)
+    setMenuOpen(false)
+  }
 
   useEffect(() => {
-    const bar = barRef.current
-    if (!bar) return
-
-    const syncHeight = () => {
-      const height = bar.offsetHeight
-      setNavBarHeight(height)
-      document.documentElement.style.setProperty('--nav-bar-height', `${height}px`)
-    }
-
-    syncHeight()
-    const ro = new ResizeObserver(syncHeight)
-    ro.observe(bar)
-    return () => ro.disconnect()
-  }, [])
+    if (menu.current) hideMenu(menu.current)
+  }, [pathname])
 
   useEffect(() => {
-    const syncSurface = () => {
-      const footer = document.querySelector('footer')
-      const footerRect = footer?.getBoundingClientRect()
-      setOverBrightSurface(Boolean(footerRect && footerRect.top <= navBarHeight && footerRect.bottom > 0))
+    const wide = window.matchMedia('(min-width: 901px)')
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !menu.current || !isMenuOpen(menu.current)) return
+      hideMenu(menu.current)
+      setMenuOpen(false)
+      trigger.current?.focus()
+      event.preventDefault()
     }
-
-    const frame = window.requestAnimationFrame(syncSurface)
-    window.addEventListener('scroll', syncSurface, { passive: true })
-    window.addEventListener('resize', syncSurface)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', syncSurface)
-      window.removeEventListener('resize', syncSurface)
-    }
-  }, [navBarHeight])
-
-
-
-  useEffect(() => {
-    document.body.style.overflow = megaOpen || mobileOpen ? 'hidden' : ''
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [megaOpen, mobileOpen])
-
-  useEffect(() => {
-    if (!megaOpen && !mobileOpen) return
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMegaOpen(false)
-        setMobileOpen(false)
+    const resize = () => {
+      if (!wide.matches || !menu.current) return
+      const hadFocus = menu.current.contains(document.activeElement)
+      hideMenu(menu.current)
+      setMenuOpen(false)
+      if (hadFocus) {
+        header.current?.querySelector<HTMLAnchorElement>('.wc-nav-links a')?.focus()
       }
     }
-
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [megaOpen, mobileOpen])
-
-  const closeAll = useCallback(() => {
-    setMegaOpen(false)
-    setMobileOpen(false)
+    const position = () => {
+      if (!menu.current || !header.current) return
+      const bottom = header.current.getBoundingClientRect().bottom
+      menu.current.style.top = `${Math.max(0, bottom)}px`
+      if (bottom <= 0 && isMenuOpen(menu.current)) {
+        hideMenu(menu.current)
+        setMenuOpen(false)
+      }
+    }
+    document.addEventListener('keydown', close, true)
+    wide.addEventListener('change', resize)
+    window.addEventListener('scroll', position, { passive: true })
+    window.addEventListener('resize', position, { passive: true })
+    return () => {
+      document.removeEventListener('keydown', close, true)
+      wide.removeEventListener('change', resize)
+      window.removeEventListener('scroll', position)
+      window.removeEventListener('resize', position)
+    }
   }, [])
 
-  // Mega menu open/close (no gsap)
-  useEffect(() => {
-    if (!megaRendered) return
-    const scrim = scrimRef.current
-    const panel = megaPanelRef.current
-    if (!panel) return
-    const links = panel.querySelectorAll('[data-nav-animate]')
-    if (megaOpen) {
-      if (scrim) scrim.style.opacity = '1'
-      panel.style.opacity = '1'
-      panel.style.transform = 'translateY(0)'
-      links.forEach((l) => { (l as HTMLElement).style.opacity = '1'; (l as HTMLElement).style.transform = 'translateY(0)' })
-    } else {
-      if (scrim) scrim.style.opacity = '0'
-      panel.style.opacity = '0'
-      panel.style.transform = 'translateY(-12px)'
-      links.forEach((l) => { (l as HTMLElement).style.opacity = '0'; (l as HTMLElement).style.transform = 'translateY(6px)' })
-      setTimeout(() => setMegaRendered(false), 200)
+  function toggleMenu(keyboard: boolean) {
+    const navigation = menu.current
+    if (!navigation) return
+    const open = isMenuOpen(navigation)
+    navigation.style.top = `${Math.max(0, header.current?.getBoundingClientRect().bottom ?? 74)}px`
+    if (open) hideMenu(navigation)
+    else if (typeof navigation.showPopover === 'function') navigation.showPopover()
+    else navigation.dataset.fallbackOpen = 'true'
+    setMenuOpen(!open)
+    if (keyboard && !open) navigation.querySelector<HTMLAnchorElement>('a')?.focus()
+    if (open) trigger.current?.focus()
+  }
+
+  const toggleTheme = () => {
+    const mode = document.documentElement.dataset.mode === 'night' ? 'light' : 'night'
+    document.documentElement.dataset.mode = mode
+    try {
+      localStorage.setItem('willcall:mode', mode)
+    } catch {
+      // Theme still changes for this visit.
     }
-  }, [megaOpen, megaRendered])
+  }
 
-  useEffect(() => {
-    if (!mobileRendered) return
-    const drawer = mobileDrawerRef.current
-    const scrim = mobileScrimRef.current
-    if (!drawer) return
-    const links = drawer.querySelectorAll('[data-nav-animate]')
-    if (mobileOpen) {
-      if (scrim) scrim.style.opacity = '1'
-      drawer.style.opacity = '1'
-      drawer.style.transform = 'translateY(0) scale(1)'
-      links.forEach((l) => { (l as HTMLElement).style.opacity = '1'; (l as HTMLElement).style.transform = 'translateY(0)' })
-    } else {
-      if (scrim) scrim.style.opacity = '0'
-      drawer.style.opacity = '0'
-      drawer.style.transform = 'translateY(-8px) scale(0.985)'
-      links.forEach((l) => { (l as HTMLElement).style.opacity = '0'; (l as HTMLElement).style.transform = 'translateY(-4px)' })
-      setTimeout(() => setMobileRendered(false), 200)
-    }
-  }, [mobileOpen, mobileRendered])
-
-  const pillLinks = session
-    ? [
-        { label: COPY.organizers, href: '/organizers' },
-        { label: COPY.myWallet, href: '/wallet' },
-        ...(isOrganizer ? [{ label: COPY.commandCenter, href: '/dashboard' }] : []),
-      ]
-    : [
-        { label: COPY.organizers, href: '/organizers' },
-        { label: COPY.signIn, href: '/auth' },
-        { label: COPY.joinTheRoom, href: '/auth?tab=signup' },
-      ]
-
-  const organizerLinks = isOrganizer
-    ? [
-        { label: 'Why Willcall', href: '/organizers' },
-        { label: COPY.launchDrop, href: '/dashboard/events/new' },
-        { label: COPY.manageDrops, href: '/dashboard' },
-        { label: COPY.doorScanner, href: '/scan' },
-      ]
-    : [
-        { label: 'Why Willcall', href: '/organizers' },
-        { label: COPY.launchADrop, href: '/auth?tab=signup' },
-      ]
-
-  const mobileLinks = [
-    { label: COPY.dropsNav, href: '/events' },
-    { label: COPY.organizers, href: '/organizers' },
-    ...(session ? [{ label: COPY.myWallet, href: '/wallet' }] : []),
-    ...(session && isOrganizer
-      ? [{ label: COPY.commandCenter, href: '/dashboard' }]
-      : !session
-        ? [
-            { label: COPY.signIn, href: '/auth' },
-            { label: COPY.joinTheRoom, href: '/auth?tab=signup' },
-          ]
-        : []),
+  const links = [
+    { href: '/events', label: 'events', active: pathname === '/' || pathname.startsWith('/events') },
+    {
+      href: '/wallet',
+      label: 'my tickets',
+      active: pathname.startsWith('/wallet') || pathname.startsWith('/tickets'),
+    },
+    { href: '/organizers', label: 'for organizers', active: pathname === '/organizers' },
   ]
-  const darkNav = overBrightSurface && !megaOpen && !mobileOpen
 
   return (
-    <>
-      <header
-        ref={navRef}
-        className={cn(
-          sticky && 'sticky top-0 z-[51]',
-          'w-full',
-          className
-        )}
-      >
-        {/* Full-width effect layer */}
-        <div
-          className={cn(
-            'absolute inset-0 w-screen left-1/2 -translate-x-1/2 pointer-events-none transition-[background,backdrop-filter] duration-500 ease-out',
-            !megaOpen && !mobileOpen && (
-              darkNav
-                ? 'bg-gradient-to-b from-nav-accent/42 via-nav-accent/14 to-transparent backdrop-blur-[1px]'
-                : 'bg-gradient-to-b from-bg/34 via-bg/12 to-transparent backdrop-blur-[1px]'
-            ),
-            (megaOpen || mobileOpen) && 'bg-bg/96 backdrop-blur-xl'
-          )}
-          style={{ maskImage: 'linear-gradient(to bottom, black 0%, black 68%, transparent 100%)' }}
-        />
-        <div
-          ref={barRef}
-          className={cn(
-            'relative z-[2] mx-auto flex max-w-[1650px] items-center gap-3 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 sm:py-4',
-            !megaOpen && !mobileOpen && 'bg-transparent',
-            (megaOpen || mobileOpen) && 'bg-transparent'
-          )}
-        >
-          <BrandMark
-            variant="nav"
-            size="md"
-            className={cn(darkNav && '[&_img]:brightness-0')}
+    <header className="wc-nav" ref={header}>
+      <a className="wc-skip" href="#main-content">skip to content</a>
+      <div className="wc-wrap wc-nav-inner">
+        <Link href="/" className="wc-wordmark" aria-label="WillCall home">
+          <img
+            src="/brand/willcall-logo-lockup-ink.svg"
+            alt="WillCall"
+            width="140"
+            height="22"
+            className="wc-nav-logo wc-nav-logo--day"
           />
-
-          <div className="ml-auto hidden items-center lg:flex">
-            <div
-              className={cn(
-                'inline-flex items-center gap-0.5 rounded-full border border-white/12 px-1.5 py-1.5 transition-[background,border-color,box-shadow,backdrop-filter] duration-700 ease-out',
-                megaOpen
-                  ? 'bg-panel/90'
-                  : darkNav
-                    ? 'border-bg/20 bg-nav-accent/10 shadow-none backdrop-blur-xl'
-                    : 'bg-bg/16 shadow-none backdrop-blur-xl'
-              )}
+          <img
+            src="/brand/willcall-logo-lockup-paper.svg"
+            alt="WillCall"
+            width="140"
+            height="22"
+            className="wc-nav-logo wc-nav-logo--night"
+          />
+        </Link>
+        <nav className="wc-nav-links" aria-label="Main navigation">
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={link.active ? 'page' : undefined}
             >
-              <button
-                type="button"
-                aria-expanded={megaOpen}
-                aria-haspopup="true"
-                onClick={() => {
-                  setMegaOpen((open) => !open)
-                  setMegaRendered(true)
-                }}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium font-sans transition-colors duration-500 ease-out focus-ring',
-                  megaOpen
-                    ? 'border-2 border-nav-accent bg-nav-accent text-bg'
-                    : darkNav
-                      ? 'border-2 border-transparent text-bg/82 hover:text-bg'
-                      : 'border-2 border-transparent text-muted hover:text-text'
-                )}
-              >
-                {COPY.dropsNav}
-                <ChevronDown
-                  className={cn('h-3.5 w-3.5 transition-transform', megaOpen && 'rotate-180')}
-                  strokeWidth={2}
-                />
-              </button>
-
-              {pillLinks.map((link) => (
-                <Link
-                  key={link.href + link.label}
-                  href={link.href}
-                  onClick={() => setMegaOpen(false)}
-                  className={cn(
-                    'inline-flex min-h-11 items-center rounded-full border-2 border-transparent px-4 py-2 text-sm font-medium font-sans transition-colors focus-ring',
-                    pathname === link.href || (link.href !== '/' && pathname.startsWith(link.href))
-                      ? darkNav
-                        ? 'border-bg/40 bg-bg/15 text-bg'
-                        : 'border-nav-accent/40 bg-nav-accent/10 text-nav-accent'
-                      : darkNav
-                        ? 'text-bg/82 duration-500 ease-out hover:text-bg'
-                        : 'text-muted duration-500 ease-out hover:text-text'
-                  )}
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="ml-auto flex items-center lg:hidden">
-            <button
-              type="button"
-              aria-expanded={mobileOpen}
-              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-              onClick={() => {
-                setMobileOpen((open) => !open)
-                setMobileRendered(true)
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="wc-nav-actions">
+          <button
+            type="button"
+            className="sf-button sf-button--icon wc-theme"
+            aria-label={isNight ? 'use light theme' : 'use dark theme'}
+            onClick={toggleTheme}
+          >
+            <span className="wc-theme-glyphs" aria-hidden="true">
+              <Icon name="moon-01" className="wc-theme-moon" />
+              <Icon name="sun" className="wc-theme-sun" />
+            </span>
+          </button>
+          <ButtonLink
+            href={preview || session ? '/dashboard' : '/auth'}
+            variant="secondary"
+            className="wc-nav-workspace"
+          >
+            {preview || session ? 'dashboard' : 'sign in'}
+          </ButtonLink>
+          <span className="wc-menu-toggle">
+            <IconButton
+              ref={trigger}
+              label={menuOpen ? 'close menu' : 'open menu'}
+              icon={menuOpen ? 'x-close' : 'dots-grid'}
+              swap={false}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-navigation"
+              popoverTarget="mobile-navigation"
+              popoverTargetAction="toggle"
+              onClick={(event) => {
+                event.preventDefault()
+                toggleMenu(event.detail === 0)
               }}
-              className={cn(
-                'inline-flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-xl transition-[background,border-color,color] duration-700 ease-out focus-ring',
-                darkNav ? 'border-bg/20 bg-nav-accent/10 text-bg' : 'border-white/10 bg-bg/18 text-text'
-              )}
-            >
-              {mobileOpen ? (
-                <X className="h-5 w-5" strokeWidth={1.5} />
-              ) : (
-                <Menu className="h-5 w-5" strokeWidth={1.5} />
-              )}
-            </button>
-          </div>
+            />
+          </span>
         </div>
-      </header>
-
-      {megaRendered && (
-        <>
-          <div
-            ref={scrimRef}
-            role="presentation"
-            aria-hidden
-            className="fixed left-0 right-0 bottom-0 z-[var(--z-nav)] hidden bg-bg/24 backdrop-blur-sm lg:block"
-            style={{ top: navBarHeight, opacity: 0 }}
-            onClick={closeAll}
-          />
-          <div
-            ref={megaPanelRef}
-            className="fixed left-1/2 z-[var(--z-dropdown)] hidden max-h-[calc(100dvh-var(--nav-bar-height)-1rem)] w-[min(calc(100vw-2rem),1650px)] -translate-x-1/2 overflow-hidden rounded-b-pass border-x border-b border-white/10 bg-bg/94 shadow-sheet backdrop-blur-md lg:block"
-            style={{ top: navBarHeight, opacity: 0 }}
+      </div>
+      <nav
+        ref={menu}
+        id="mobile-navigation"
+        popover="auto"
+        className="wc-mobile-nav"
+        aria-label="Mobile navigation"
+        data-wc-motion="menu"
+        onToggle={(event) => setMenuOpen((event.nativeEvent as ToggleEvent).newState === 'open')}
+      >
+        {links.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            aria-current={link.active ? 'page' : undefined}
           >
-            <div className="relative grid gap-8 px-6 py-6 md:grid-cols-3 md:px-8 md:py-8">
-              {/* Left — Discover */}
-              <div>
-                <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">Discover</p>
-                <ul className="space-y-3">
-                  <li data-nav-animate>
-                    <Link href="/events" onClick={closeAll} className="group inline-flex items-center gap-2 font-sans text-lg font-medium text-text transition-colors hover:text-nav-accent focus-ring rounded-sm">
-                      {COPY.seeWhatsLive}
-                      <ExternalIcon className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </Link>
-                  </li>
-                  {session && (
-                    <li data-nav-animate>
-                      <Link href="/wallet" onClick={closeAll} className="group inline-flex items-center gap-2 font-sans text-lg font-medium text-text transition-colors hover:text-nav-accent focus-ring rounded-sm">
-                        {COPY.myWallet}
-                        <ExternalIcon className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                      </Link>
-                    </li>
-                  )}
-                </ul>
-              </div>
-
-              {/* Middle — Organize */}
-              <div>
-                <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">Organize</p>
-                <ul className="divide-y divide-white/10">
-                  {organizerLinks.map((link) => (
-                    <li key={link.href + link.label} data-nav-animate>
-                      <Link href={link.href} onClick={closeAll} className="group flex items-center justify-between py-3 font-sans text-sm font-medium text-text transition-colors hover:text-nav-accent focus-ring">
-                        {link.label}
-                        <ExternalIcon />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Right — Quick links */}
-              <div>
-                <Link href="/organizers" onClick={closeAll} data-nav-animate className="mb-3 inline-flex items-center gap-2 font-sans text-sm font-medium text-muted transition-colors hover:text-text focus-ring rounded-sm">
-                  {COPY.organizers}
-                  <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
-                </Link>
-
-                <ul className="space-y-2">
-                  {NAV_QUICK_LINKS.map((link) => (
-                    <li key={link.href} data-nav-animate>
-                      <Link href={link.href} onClick={closeAll} className="group inline-flex items-center gap-2 font-sans text-sm text-muted transition-colors hover:text-text focus-ring">
-                        {link.label}
-                        <ExternalIcon className="h-3.5 w-3.5" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {mobileRendered && (
-        <>
-          <div
-            ref={mobileScrimRef}
-            role="presentation"
-            aria-hidden
-            className="fixed inset-x-0 bottom-0 z-[var(--z-nav)] bg-bg/40 backdrop-blur-sm lg:hidden"
-            style={{ top: navBarHeight, opacity: 0 }}
-            onClick={closeAll}
-          />
-          <div
-            ref={mobileDrawerRef}
-            className="fixed inset-x-3 z-[var(--z-modal)] flex max-h-[calc(100dvh-var(--nav-bar-height)-1rem)] origin-top flex-col overflow-hidden rounded-pass border border-white/10 bg-bg/96 shadow-sheet backdrop-blur-xl sm:inset-x-4 lg:hidden"
-            style={{ top: navBarHeight + 8, opacity: 0 }}
-          >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_18%_0%,rgba(248,214,247,0.1),transparent_42%),radial-gradient(ellipse_at_100%_75%,rgba(212,255,82,0.045),transparent_34%)]" aria-hidden />
-            <nav className="relative flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
-              <ul className="space-y-1">
-                {mobileLinks.map((link, index) => (
-                  <li key={`${link.href}-${link.label}-${index}`} data-nav-animate>
-                    <Link
-                      href={link.href}
-                      onClick={closeAll}
-                      className={cn(
-                        'flex min-h-12 items-center justify-between rounded-drop px-3 py-3 font-sans text-2xl font-medium transition-colors focus-ring sm:text-3xl',
-                        pathname === link.href || (link.href !== '/' && pathname.startsWith(link.href))
-                          ? 'text-nav-accent'
-                          : 'text-text/90 hover:bg-white/[0.05] hover:text-nav-accent'
-                      )}
-                    >
-                      {link.label}
-                      <ArrowRight className="h-5 w-5 shrink-0 opacity-70 sm:h-6 sm:w-6" strokeWidth={1.5} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-
-            <div className="relative border-t border-white/10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-5">
-              <ul className="divide-y divide-white/10">
-                {NAV_QUICK_LINKS.map((link) => (
-                  <li key={link.href} data-nav-animate>
-                    <Link
-                      href={link.href}
-                      onClick={closeAll}
-                      className="flex min-h-11 items-center justify-between py-3 font-sans text-sm text-muted transition-colors hover:text-text focus-ring sm:text-base"
-                    >
-                      {link.label}
-                      <ExternalIcon />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </>
-      )}
-    </>
+            {link.label}
+          </Link>
+        ))}
+        <Link href={preview || session ? '/dashboard' : '/auth'}>
+          {preview || session ? 'dashboard' : 'sign in'}
+        </Link>
+        <Link href="/scan">check-in</Link>
+      </nav>
+    </header>
   )
 }

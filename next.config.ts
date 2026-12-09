@@ -2,10 +2,13 @@ import type { NextConfig } from "next";
 import path from "node:path";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.WILLCALL_PREVIEW_DISTDIR || '.next',
+  serverExternalPackages: ["@prisma/client"],
   turbopack: {
     root: path.resolve(__dirname),
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",

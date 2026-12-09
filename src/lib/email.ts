@@ -1,4 +1,5 @@
 import { BRAND } from '@/lib/brand'
+import { isPrototypeRuntime } from '@/lib/runtime-mode'
 
 interface TicketEmailData {
   to: string
@@ -13,6 +14,7 @@ interface TicketEmailData {
 }
 
 export async function sendTicketEmail(data: TicketEmailData): Promise<void> {
+  if (isPrototypeRuntime()) return // Fictional events never send real email.
   const { to, eventTitle, tickets, walletAccessToken } = data
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
   const walletUrl = walletAccessToken
@@ -99,8 +101,5 @@ export async function sendTicketEmail(data: TicketEmailData): Promise<void> {
     return
   }
 
-  console.log('[EMAIL] Would send to:', to)
-  console.log('[EMAIL] Subject: Your tickets for', eventTitle)
-  console.log('[EMAIL] Wallet URL:', walletUrl)
-  console.log('[EMAIL] Tickets:', tickets.length)
+  console.info('[EMAIL] Delivery not configured; ticket email was not sent.')
 }

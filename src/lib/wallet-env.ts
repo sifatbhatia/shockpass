@@ -1,4 +1,4 @@
-export function configuredEnv(value: string | undefined) {
+function configuredEnv(value: string | undefined) {
   if (!value) return ''
   if (value.startsWith('your_')) return ''
   return value

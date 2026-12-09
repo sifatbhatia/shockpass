@@ -2,11 +2,12 @@ import { z } from 'zod'
 import { publicProcedure, protectedProcedure } from '../init'
 import { TRPCError } from '@trpc/server'
 import { prisma } from '@/lib/prisma'
+import { isBrowserPreviewRuntime } from '@/lib/runtime-mode'
 import { generateRotatingQRToken, generateTransferToken, hashQRToken } from '@/utils/crypto'
 import { DEMO_EVENTS, getDemoTierById } from '@/lib/demo-events'
 
 function getDemoTicket(ticketId: string, accessToken: string) {
-  if (!accessToken.startsWith('demo_wallet_') || !ticketId.startsWith('demo_ticket_')) return null
+  if (!isBrowserPreviewRuntime() || !accessToken.startsWith('demo_wallet_') || !ticketId.startsWith('demo_ticket_')) return null
   const tier = DEMO_EVENTS.flatMap((event) => event.ticketTiers).find((candidate) =>
     ticketId.startsWith(`demo_ticket_${candidate.id}_`)
   )

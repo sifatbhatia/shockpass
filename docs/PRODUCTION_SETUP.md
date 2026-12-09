@@ -7,9 +7,9 @@ This guide is for wiring the local Willcall app to real production services whil
 Use local `.env` for development:
 
 ```bash
-npm install
-npx prisma generate
-npm run dev
+yarn install
+yarn prisma generate
+yarn dev
 ```
 
 If your local database is offline, public discovery pages have demo fallback data so the UI can still render. Production should use a real database.
@@ -39,9 +39,9 @@ DATABASE_URL="prisma+postgres://..."
 After creating the DB:
 
 ```bash
-npx prisma generate
-npx prisma migrate dev --name init
-npx prisma migrate deploy
+yarn prisma generate
+yarn prisma migrate dev --name init
+yarn prisma migrate deploy
 ```
 
 Important: do not rely on `prisma db push` for production. Use migrations.
@@ -139,8 +139,8 @@ Yes, this app can run on Vercel. The lowest-friction path is:
 1. Push the repo to GitHub.
 2. Import the GitHub repo in Vercel.
 3. Keep the default Next.js build settings:
-   - Build command: `npm run build`
-   - Install command: `npm install`
+   - Build command: `yarn build`
+   - Install command: `yarn install`
    - Output directory: leave blank / framework default
 4. Add production environment variables in Vercel Project Settings.
 5. Attach a production Postgres database.
@@ -170,13 +170,13 @@ After the first Vercel URL exists, update `NEXTAUTH_URL`, `NEXT_PUBLIC_APP_URL`,
 Production build command:
 
 ```bash
-npm run build
+yarn build
 ```
 
 Start command:
 
 ```bash
-npm run start
+yarn start
 ```
 
 Environment variables must be set in the hosting dashboard, not committed.
@@ -200,7 +200,7 @@ Current state:
 If a future owner creates a fresh database, run:
 
 ```bash
-npx prisma migrate deploy
+yarn prisma migrate deploy
 ```
 
 The current POC database was initialized before the migration file was added, so do not blindly run the init migration against that same already-initialized database unless it has been baselined or reset.

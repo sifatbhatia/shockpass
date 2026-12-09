@@ -3,10 +3,10 @@
 import { ConnectButton } from '@rainbow-me/rainbowkit'
 import { signIn, useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
-import toast from 'react-hot-toast'
+import { useOptionalToast } from '@/components/sifui/ToastProvider'
 import { useAccount, useSignMessage } from 'wagmi'
 import { WalletProviders } from '@/components/WalletProviders'
-import { Button } from '@/components/ui/Button'
+import { Button } from '@/components/sifui/Button'
 import { BRAND } from '@/lib/brand'
 
 function WalletAuthButton({ callbackUrl }: { callbackUrl: string }) {
@@ -14,9 +14,10 @@ function WalletAuthButton({ callbackUrl }: { callbackUrl: string }) {
   const { update } = useSession()
   const { address, isConnected } = useAccount()
   const { signMessageAsync } = useSignMessage()
+  const toast = useOptionalToast()
 
   const handleWalletAuth = async () => {
-    if (!address) return toast.error('Connect your wallet first')
+    if (!address) { toast?.error('connect your wallet first'); return }
 
     try {
       const message = `Sign in to ${BRAND.name}\n\nWallet: ${address}\nTimestamp: ${Date.now()}`
@@ -24,16 +25,16 @@ function WalletAuthButton({ callbackUrl }: { callbackUrl: string }) {
       const result = await signIn('wallet', { message, signature, address, redirect: false })
 
       if (result?.error) {
-        toast.error('Could not sign in with wallet')
+        toast?.error('could not sign in with wallet')
         return
       }
 
-      toast.success('Signed in with wallet')
+      toast?.success('signed in with wallet')
       await update()
       router.refresh()
       router.push(callbackUrl)
     } catch {
-      toast.error('Signature rejected')
+      toast?.error('signature rejected')
     }
   }
 
@@ -50,7 +51,7 @@ function WalletAuthButton({ callbackUrl }: { callbackUrl: string }) {
   }
 
   return (
-    <Button variant="electric" className="w-full" onClick={handleWalletAuth}>
+    <Button variant="primary" className="w-full" onClick={handleWalletAuth}>
       Sign in with {address?.slice(0, 6)}...{address?.slice(-4)}
     </Button>
   )

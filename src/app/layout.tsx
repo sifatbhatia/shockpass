@@ -1,33 +1,17 @@
 import type { Metadata } from 'next'
-import { DM_Sans, JetBrains_Mono, DM_Serif_Display } from 'next/font/google'
-import '@rainbow-me/rainbowkit/styles.css'
-import './globals.css'
+import './reset.css'
+import { SifUIScripts } from '@/components/sifui/SifUIScripts'
+import { PortfolioMode } from '@/components/PortfolioMode'
 import { Providers } from '@/components/Providers'
 import { TRPCProvider } from '@/components/TRPCProvider'
 import { BRAND, brandTitle } from '@/lib/brand'
 import { siteConfig } from '@/lib/seo'
 
-const sans = DM_Sans({
-  variable: '--font-inter',
-  subsets: ['latin'],
-})
-
-const mono = JetBrains_Mono({
-  variable: '--font-mono',
-  subsets: ['latin'],
-})
-
-const display = DM_Serif_Display({
-  variable: '--font-display',
-  subsets: ['latin'],
-  weight: '400',
-})
-
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
     default: brandTitle(),
-    template: `%s · ${BRAND.name}`,
+    template: `%s | ${BRAND.name}`,
   },
   description: BRAND.tagline,
   applicationName: BRAND.name,
@@ -44,11 +28,7 @@ export const metadata: Metadata = {
     telephone: false,
   },
   icons: {
-    icon: [
-      { url: '/brand/icon-32x32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/brand/icon-192x192.png', sizes: '192x192', type: 'image/png' },
-    ],
-    apple: [{ url: '/brand/icon-180x180.png', sizes: '180x180', type: 'image/png' }],
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
   },
   openGraph: {
     title: brandTitle(),
@@ -57,7 +37,7 @@ export const metadata: Metadata = {
     siteName: BRAND.name,
     locale: 'en_US',
     type: 'website',
-    images: [{ url: siteConfig.ogImage, width: 512, height: 512, alt: `${BRAND.name} ticket logo` }],
+    images: [{ url: siteConfig.ogImage, width: 1200, height: 630, alt: 'WillCall, events, tickets and check-in' }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -67,20 +47,45 @@ export const metadata: Metadata = {
   },
 }
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${sans.variable} ${mono.variable} ${display.variable} h-full antialiased`}
-    >
-      <body className="h-full bg-bg text-text font-sans">
+    <html lang="en" data-mode="light" suppressHydrationWarning>
+      <head>
+        <link rel="preload" href="/sifui/assets/SifUI-Regular.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/sifui/assets/SifUI-Semibold.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        {/* SifUI is a vendored static library with relative ../assets font URLs.
+            It must stay outside the bundler and load in its documented order. */}
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/sifui/styles/tokens.css" />
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/sifui/styles/components.css" />
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/sifui/styles/library.css" />
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/sifui/styles/navigation.css" />
+        {/* WillCall layout layer: loads after SifUI so composition rules win ties. */}
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/styles/willcall.css" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(() => {
+              let saved;
+              try {
+                saved = localStorage.getItem('willcall:mode');
+              } catch (_) {}
+              const mode = ['light', 'night'].includes(saved) ? saved : 'light';
+              document.documentElement.dataset.mode = mode;
+            })();`,
+          }}
+        />
+      </head>
+      <body>
+        <SifUIScripts />
         <TRPCProvider>
-          <Providers>
-{children}
+          <Providers preview={process.env.WILLCALL_MODE === 'preview' || !process.env.DATABASE_URL}>
+            <PortfolioMode enabled={process.env.WILLCALL_MODE === 'preview' || !process.env.DATABASE_URL}>
+              {children}
+            </PortfolioMode>
           </Providers>
         </TRPCProvider>
       </body>

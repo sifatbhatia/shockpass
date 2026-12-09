@@ -1,29 +1,21 @@
-import Link from 'next/link'
-import { cn } from '@/lib/cn'
+'use client'
 
-type ButtonVariant = 'primary' | 'ghost' | 'hot' | 'electric' | 'outline'
+import type { ComponentProps, ReactNode } from 'react'
+import { Button as SifUIButton, ButtonLink } from '@/components/sifui/Button'
 
-const variants: Record<ButtonVariant, string> = {
-  primary:
-    'bg-acid text-bg hover:bg-acid-dim active:scale-[0.98] shadow-glow-acid',
-  ghost:
-    'bg-transparent text-text border border-border hover:bg-panel-2 hover:border-white/25 active:bg-panel',
-  hot: 'bg-hot text-bg hover:opacity-95 active:scale-[0.98] shadow-glow-hot',
-  electric: 'bg-electric text-bg hover:opacity-95 active:scale-[0.98]',
-  outline:
-    'border border-acid/45 text-acid hover:bg-acid/12 hover:border-acid/70 active:bg-acid/15',
-}
-
-type ButtonProps = {
-  variant?: ButtonVariant
+type LegacyVariant = 'primary' | 'secondary' | 'ghost' | 'caution' | 'hot' | 'electric' | 'outline'
+type Props = {
+  variant?: LegacyVariant
   className?: string
-  children: React.ReactNode
+  children: ReactNode
   href?: string
   type?: 'button' | 'submit'
   disabled?: boolean
-  onClick?: () => void
+  onClick?: ComponentProps<'button'>['onClick']
+  showArrow?: boolean
 }
 
+/* Compatibility adapter for older call sites. Prefer @/components/sifui/Button in new code. */
 export function Button({
   variant = 'primary',
   className,
@@ -32,26 +24,20 @@ export function Button({
   type = 'button',
   disabled,
   onClick,
-}: ButtonProps) {
-  const base = cn(
-    'inline-flex items-center justify-center min-h-11 rounded-full px-6 py-2.5',
-    'text-sm font-medium font-sans tracking-tight transition-[color,background,transform,box-shadow] duration-200',
-    'focus-ring disabled:opacity-45 disabled:pointer-events-none disabled:shadow-none',
-    variants[variant],
-    className
-  )
-
+  showArrow = false,
+}: Props) {
+  const mapped = variant === 'hot' || variant === 'electric' ? 'caution' : variant === 'outline' ? 'secondary' : variant
+  const cap = showArrow ? ('arrow-right' as const) : undefined
   if (href) {
     return (
-      <Link href={href} className={base}>
+      <ButtonLink href={href} variant={mapped} className={className} cap={cap}>
         {children}
-      </Link>
+      </ButtonLink>
     )
   }
-
   return (
-    <button type={type} className={base} disabled={disabled} onClick={onClick}>
+    <SifUIButton type={type} variant={mapped} className={className} disabled={disabled} onClick={onClick} cap={cap}>
       {children}
-    </button>
+    </SifUIButton>
   )
 }

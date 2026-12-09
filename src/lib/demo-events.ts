@@ -1,4 +1,4 @@
-export type DemoTicketTier = {
+type DemoTicketTier = {
   id: string
   eventId: string
   name: string
@@ -49,7 +49,10 @@ export type DemoEvent = {
   ticketTiers: DemoTicketTier[]
 }
 
-const now = new Date('2026-06-06T09:00:00.000Z')
+const DAY = 86_400_000
+// Demo dates are relative to the start of the current UTC day so the preview always looks alive.
+const base = Math.floor(Date.now() / DAY) * DAY
+const now = new Date(base)
 const organizer = {
   id: 'demo_org_willcall',
   name: 'Willcall Demo',
@@ -60,14 +63,15 @@ const organizer = {
 function tier(
   eventId: string,
   sortOrder: number,
-  data: Pick<DemoTicketTier, 'name' | 'description' | 'priceCents' | 'currency' | 'quantityTotal' | 'quantitySold' | 'maxPerOrder' | 'status'>
+  data: Pick<DemoTicketTier, 'name' | 'description' | 'priceCents' | 'currency' | 'quantityTotal' | 'quantitySold' | 'maxPerOrder' | 'status'> &
+    Partial<Pick<DemoTicketTier, 'salesStartAt' | 'salesEndAt'>>
 ): DemoTicketTier {
   return {
     id: `demo_tier_${eventId}_${sortOrder}`,
     eventId,
-    ...data,
     salesStartAt: null,
     salesEndAt: null,
+    ...data,
     unlockRule: null,
     sortOrder,
     createdAt: now,
@@ -80,20 +84,20 @@ export const DEMO_EVENTS: DemoEvent[] = [
     id: 'demo_event_neon_district',
     slug: 'neon-district-block-party',
     organizerId: organizer.id,
-    title: 'Neon District Block Party',
-    subtitle: "Brooklyn's biggest underground dance night",
+    title: 'After Hours',
+    subtitle: 'House music until late',
     description:
-      'A night of house, techno, and bass music under the Brooklyn Bridge. Three stages, immersive art installations, and a silent disco until sunrise. This is the proof-of-flow demo drop for Willcall.',
-    posterUrl: '/assets/willcall-hero-drop-v2.webp',
+      'An intimate night of house music in the Annex. Warm-up selections from 10pm, followed by an extended set in the main room. Fictional event for the WillCall portfolio preview. No real tickets are sold.',
+    posterUrl: '/posters/after-hours-poster.webp',
     heroVideoUrl: null,
-    venueName: 'The Warehouse',
-    venueAddress: '45 Kent Ave, Brooklyn, NY 11249',
-    city: 'Brooklyn, NY',
-    timezone: 'America/New_York',
+    venueName: 'The Annex',
+    venueAddress: 'Arts District, Los Angeles',
+    city: 'Los Angeles',
+    timezone: 'America/Los_Angeles',
     lat: null,
     lng: null,
-    startsAt: new Date('2026-07-18T22:00:00Z'),
-    endsAt: new Date('2026-07-19T06:00:00Z'),
+    startsAt: new Date(base + 6 * DAY + 5 * 3_600_000),
+    endsAt: new Date(base + 6 * DAY + 10 * 3_600_000),
     capacity: 775,
     status: 'LIVE',
     visibility: 'PUBLIC',
@@ -104,7 +108,7 @@ export const DEMO_EVENTS: DemoEvent[] = [
     ticketTiers: [
       tier('demo_event_neon_district', 0, {
         name: 'Early Bird',
-        description: 'First wave pricing for early movers.',
+        description: 'First release. Same access, earlier price.',
         priceCents: 3500,
         currency: 'USD',
         quantityTotal: 200,
@@ -138,20 +142,20 @@ export const DEMO_EVENTS: DemoEvent[] = [
     id: 'demo_event_synthwave_after_dark',
     slug: 'synthwave-after-dark',
     organizerId: organizer.id,
-    title: 'Synthwave After Dark',
-    subtitle: 'Retro-futuristic sounds in a historic theater',
+    title: 'Soft Focus',
+    subtitle: 'A listening session that turns into a dance floor',
     description:
-      'Live synthwave, retrowave, and darksynth performances with a full light show, VJ projections, and an arcade lounge built for the midnight crowd.',
-    posterUrl: '/assets/scan-success-moment.webp',
+      'Slow records, good sound, and space to settle in. A downtempo listening session gives way to a late-night dance floor at Studio B. Fictional event for the WillCall portfolio preview.',
+    posterUrl: '/posters/soft-focus.webp',
     heroVideoUrl: null,
-    venueName: 'The Regent Theater',
-    venueAddress: '448 S Main St, Los Angeles, CA 90012',
-    city: 'Los Angeles, CA',
+    venueName: 'Studio B',
+    venueAddress: 'Silver Lake, Los Angeles',
+    city: 'Los Angeles',
     timezone: 'America/Los_Angeles',
     lat: null,
     lng: null,
-    startsAt: new Date('2026-07-25T21:00:00Z'),
-    endsAt: new Date('2026-07-26T03:00:00Z'),
+    startsAt: new Date(base + 14 * DAY + 3 * 3_600_000),
+    endsAt: new Date(base + 14 * DAY + 8 * 3_600_000),
     capacity: 450,
     status: 'LIVE',
     visibility: 'PUBLIC',
@@ -162,7 +166,7 @@ export const DEMO_EVENTS: DemoEvent[] = [
     ticketTiers: [
       tier('demo_event_synthwave_after_dark', 0, {
         name: 'General Admission',
-        description: 'Theater floor access.',
+        description: 'Entry to the listening session and dance floor.',
         priceCents: 4500,
         currency: 'USD',
         quantityTotal: 400,
@@ -171,14 +175,14 @@ export const DEMO_EVENTS: DemoEvent[] = [
         status: 'ON_SALE',
       }),
       tier('demo_event_synthwave_after_dark', 1, {
-        name: 'VIP + Meet & Greet',
-        description: 'Meet the artists after the show.',
+        name: 'Listening room',
+        description: 'Reserved seating for the opening listening session.',
         priceCents: 12000,
         currency: 'USD',
         quantityTotal: 50,
-        quantitySold: 42,
+        quantitySold: 50,
         maxPerOrder: 2,
-        status: 'ON_SALE',
+        status: 'SOLD_OUT',
       }),
     ],
   },
@@ -186,20 +190,20 @@ export const DEMO_EVENTS: DemoEvent[] = [
     id: 'demo_event_bass_protocol',
     slug: 'bass-protocol-vol-3',
     organizerId: organizer.id,
-    title: 'Bass Protocol Vol. 3',
-    subtitle: 'A limited-capacity bass showcase',
+    title: 'Assembly',
+    subtitle: 'A night in two rooms',
     description:
-      'The third installment of a bass-heavy warehouse night with international headliners, local talent, and a sound system tuned for people who arrive early.',
-    posterUrl: '/assets/empty-drops-gallery.webp',
+      'Two rooms, two selectors, one night. Breaks in the loft and deeper records downstairs, with a separate final ticket allocation. Fictional event for the WillCall portfolio preview.',
+    posterUrl: '/posters/assembly.webp',
     heroVideoUrl: null,
-    venueName: 'Arena Berlin',
-    venueAddress: 'Eichenstrasse 4, 12435 Berlin',
-    city: 'Berlin',
-    timezone: 'Europe/Berlin',
+    venueName: 'The Loft',
+    venueAddress: 'Bushwick, Brooklyn',
+    city: 'Brooklyn, NY',
+    timezone: 'America/New_York',
     lat: null,
     lng: null,
-    startsAt: new Date('2026-08-02T20:00:00Z'),
-    endsAt: new Date('2026-08-03T05:00:00Z'),
+    startsAt: new Date(base + 27 * DAY + 3 * 3_600_000),
+    endsAt: new Date(base + 27 * DAY + 9 * 3_600_000),
     capacity: 1300,
     status: 'LIVE',
     visibility: 'PUBLIC',
@@ -210,33 +214,36 @@ export const DEMO_EVENTS: DemoEvent[] = [
     ticketTiers: [
       tier('demo_event_bass_protocol', 0, {
         name: 'Early Bird',
-        description: 'Gone in the first release.',
+        description: 'First release.',
         priceCents: 3000,
-        currency: 'EUR',
+        currency: 'USD',
         quantityTotal: 300,
-        quantitySold: 300,
+        quantitySold: 0,
         maxPerOrder: 4,
-        status: 'SOLD_OUT',
+        status: 'ON_SALE',
+        salesStartAt: new Date(base + 3 * DAY),
       }),
       tier('demo_event_bass_protocol', 1, {
         name: 'Tier 2',
-        description: 'Current release.',
+        description: 'Second release.',
         priceCents: 4000,
-        currency: 'EUR',
+        currency: 'USD',
         quantityTotal: 500,
-        quantitySold: 480,
+        quantitySold: 0,
         maxPerOrder: 6,
         status: 'ON_SALE',
+        salesStartAt: new Date(base + 3 * DAY),
       }),
       tier('demo_event_bass_protocol', 2, {
         name: 'Final Release',
         description: 'Final public allocation.',
         priceCents: 5000,
-        currency: 'EUR',
+        currency: 'USD',
         quantityTotal: 400,
-        quantitySold: 210,
+        quantitySold: 0,
         maxPerOrder: 6,
         status: 'ON_SALE',
+        salesStartAt: new Date(base + 3 * DAY),
       }),
     ],
   },

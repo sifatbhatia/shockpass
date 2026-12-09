@@ -1,0 +1,27 @@
+{
+  "brand": { "paper": "#EFEEE9", "ink": "#151515", "signal": "#3F4DFF", "hot": "#FF6547" },
+  "supporting": {
+    "hero": "#050505",
+    "violet": "#CDBBFF",
+    "panel": "#E3E1D9",
+    "line": "#C9C7BE",
+    "muted": "#6E6D68",
+    "faint": "#A5A39B",
+    "warning-text": "#A83620",
+    "white": "#FFFFFF"
+  },
+  "pairs": {
+    "ink-on-paper": 15.7,
+    "ink-on-panel": 13.9,
+    "paper-on-hero": 17.5,
+    "white-on-signal": 5.6,
+    "signal-on-paper": 4.9,
+    "ink-on-hot": 6.3,
+    "ink-on-violet": 10.6,
+    "warning-text-on-paper": 5.6,
+    "muted-on-paper": 4.46,
+    "muted-on-panel": 4.0,
+    "hot-on-paper": 2.5,
+    "faint-on-paper": 2.2
+  }
+}

@@ -1,6 +1,6 @@
 import { State, City } from 'country-state-city'
 
-export type USState = { code: string; name: string }
+type USState = { code: string; name: string }
 
 export const US_STATES: USState[] = State.getStatesOfCountry('US').map((s) => ({
   code: s.isoCode,
@@ -23,7 +23,7 @@ export function parseDisplayCity(display: string): { cityName: string; stateCode
 }
 
 /** IANA timezone by US state (primary zone; multi-zone states use most populous) */
-export const STATE_TIMEZONE: Record<string, string> = {
+const STATE_TIMEZONE: Record<string, string> = {
   AL: 'America/Chicago',
   AK: 'America/Anchorage',
   AZ: 'America/Phoenix',

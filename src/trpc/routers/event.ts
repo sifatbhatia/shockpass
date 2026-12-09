@@ -8,7 +8,7 @@ import { getDemoEventBySlug, listDemoEvents } from '@/lib/demo-events'
 
 const externalPosterUrlSchema = z.string().url()
 const posterUrlSchema = z.string().refine(
-  (value) => value.startsWith('/assets/') || externalPosterUrlSchema.safeParse(value).success,
+  (value) => value.startsWith('/assets/') || value.startsWith('/posters/') || externalPosterUrlSchema.safeParse(value).success,
   'Use a valid image URL or Willcall asset path'
 )
 
@@ -35,6 +35,75 @@ const updateEventSchema = createEventSchema.partial().extend({
 })
 
 export const eventRouter = {
+  // Save the event and its editable tiers together, so retries never create partial drafts.
+  saveWorkspace: organizerProcedure
+    .input(createEventSchema.omit({ visibility: true }).extend({
+      id: z.string().optional(),
+      tiers: z.array(z.object({
+        id: z.string(), name: z.string().trim().min(2).max(100),
+        priceCents: z.number().int().nonnegative(), currency: z.enum(['USD', 'EUR', 'GBP']),
+        allocation: z.number().int().positive(), maxPerOrder: z.number().int().positive(),
+      })).min(1),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { id, tiers, ...data } = input
+      if (data.endsAt <= data.startsAt) throw new TRPCError({ code: 'BAD_REQUEST', message: 'The event end must be after its start' })
+      try { new Intl.DateTimeFormat('en-US', { timeZone: data.timezone }) }
+      catch { throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter a valid IANA timezone' }) }
+      if (tiers.reduce((sum, tier) => sum + tier.allocation, 0) > data.capacity || tiers.some(tier => tier.maxPerOrder > tier.allocation)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Ticket allocations must fit capacity and order limits must fit allocations' })
+      }
+      if (new Set(tiers.map(tier => tier.name.toLowerCase())).size !== tiers.length || new Set(tiers.map(tier => tier.id)).size !== tiers.length) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Use distinct ticket names and identifiers' })
+      }
+      return prisma.$transaction(async tx => {
+        const existing = id ? await tx.event.findUnique({ where: { id }, include: { ticketTiers: { include: { _count: { select: { tickets: true, orders: true, promoCodes: true } } } } } }) : null
+        if (id && !existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found' })
+        if (existing && existing.organizerId !== ctx.user.id && ctx.user.role !== 'ADMIN') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Not authorized' })
+        }
+        for (const previous of existing?.ticketTiers ?? []) {
+          const next = tiers.find(tier => tier.id === previous.id)
+          if (!next && (previous._count.tickets || previous._count.orders || previous._count.promoCodes)) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: `Cannot remove ${previous.name}: it has booking or promotion records` })
+          }
+          const holds = await tx.order.aggregate({ where: { ticketTierId: previous.id, paymentStatus: 'PENDING', holdExpiresAt: { gt: new Date() } }, _sum: { quantity: true } })
+          if (next && next.allocation < previous.quantitySold + (holds._sum.quantity ?? 0)) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: `${previous.name} must cover issued tickets and active holds` })
+          }
+        }
+        let saved
+        if (existing) {
+          // Deliberately retain the public slug, organizer, status and all non-editor fields.
+          saved = await tx.event.update({ where: { id: existing.id }, data })
+        } else {
+          const base = generateSlug(data.title)
+          let slug = base
+          let suffix = 1
+          while (await tx.event.findUnique({ where: { slug } })) slug = `${base}-${suffix++}`
+          saved = await tx.event.create({ data: { ...data, slug, organizerId: ctx.user.id } })
+        }
+        await tx.ticketTier.deleteMany({ where: { eventId: saved.id, id: { notIn: tiers.map(tier => tier.id) } } })
+        for (const [sortOrder, tier] of tiers.entries()) {
+          const values = { name: tier.name, priceCents: tier.priceCents, currency: tier.currency, quantityTotal: tier.allocation, maxPerOrder: tier.maxPerOrder, sortOrder }
+          const previous = existing?.ticketTiers.find(row => row.id === tier.id)
+          if (previous) await tx.ticketTier.update({ where: { id: previous.id }, data: values })
+          else await tx.ticketTier.create({ data: { ...values, eventId: saved.id, status: 'HIDDEN' } })
+        }
+        return tx.event.findUniqueOrThrow({ where: { id: saved.id }, include: { ticketTiers: { orderBy: { sortOrder: 'asc' } } } })
+      }, { isolationLevel: 'Serializable' })
+    }),
+
+  setTierSales: organizerProcedure
+    .input(z.object({ eventId: z.string(), tierId: z.string(), open: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const tier = await prisma.ticketTier.findUnique({ where: { id: input.tierId }, include: { event: true } })
+      if (!tier || tier.eventId !== input.eventId) throw new TRPCError({ code: 'NOT_FOUND', message: 'Ticket tier not found' })
+      if (tier.event.organizerId !== ctx.user.id && ctx.user.role !== 'ADMIN') throw new TRPCError({ code: 'FORBIDDEN', message: 'Not authorized' })
+      if (input.open && ['CANCELLED', 'COMPLETED'].includes(tier.event.status)) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot open sales for this event' })
+      return prisma.ticketTier.update({ where: { id: tier.id }, data: { status: input.open ? (tier.quantitySold >= tier.quantityTotal ? 'SOLD_OUT' : 'ON_SALE') : 'ENDED' } })
+    }),
+
   list: publicProcedure
     .input(
       z.object({
@@ -72,7 +141,7 @@ export const eventRouter = {
             organizer: { select: { id: true, name: true, avatarUrl: true } },
             ticketTiers: {
               where: { status: { in: [TicketTierStatus.ON_SALE, TicketTierStatus.SOLD_OUT] } },
-              select: { id: true, name: true, priceCents: true, currency: true, quantityTotal: true, quantitySold: true },
+              select: { id: true, name: true, priceCents: true, currency: true, quantityTotal: true, quantitySold: true, status: true, salesStartAt: true, salesEndAt: true },
             },
           },
         })

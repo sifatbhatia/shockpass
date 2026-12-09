@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { publicProcedure, organizerProcedure } from '../init'
 import { TRPCError } from '@trpc/server'
 import { prisma } from '@/lib/prisma'
+import { isBrowserPreviewRuntime } from '@/lib/runtime-mode'
 import { getDemoTierById, DEMO_EVENTS } from '@/lib/demo-events'
 
 const createTicketTierSchema = z.object({
@@ -36,6 +37,7 @@ export const ticketRouter = {
         })
         return tiers
       } catch (error) {
+        if (!isBrowserPreviewRuntime()) throw error
         const event = DEMO_EVENTS.find((item) => item.id === input.eventId)
         if (event) {
           if (process.env.NODE_ENV !== 'production') {
@@ -58,6 +60,7 @@ export const ticketRouter = {
         if (!tier) throw new TRPCError({ code: 'NOT_FOUND', message: 'Ticket tier not found' })
         return tier
       } catch (error) {
+        if (!isBrowserPreviewRuntime()) throw error
         const tier = getDemoTierById(input.id)
         const event = DEMO_EVENTS.find((item) => item.id === tier?.eventId)
         if (tier && event) {
@@ -200,6 +203,7 @@ export const ticketRouter = {
         tier = await prisma.ticketTier.findUnique({ where: { id: input.tierId } })
         reserved = await getReservedQuantity(input.tierId)
       } catch (error) {
+        if (!isBrowserPreviewRuntime()) throw error
         tier = getDemoTierById(input.tierId)
         if (tier && process.env.NODE_ENV !== 'production') {
           console.warn('[ticket.checkAvailability] Serving demo availability:', input.tierId, error)

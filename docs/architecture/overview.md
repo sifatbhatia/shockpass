@@ -1,5 +1,7 @@
 # Architecture
 
+> Historical baseline: this architecture outline includes past assumptions, not verified current service behavior. In particular, the email magic-link sequence below is not implemented email-ownership verification; the connected email credentials flow accepts a typed email. See the current [README](../../README.md) and [portfolio scope](../PORTFOLIO.md) for identity limitations and preview/backend boundaries.
+
 ## Tech Stack
 
 - **Framework**: Next.js 16 (App Router)

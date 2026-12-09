@@ -1,168 +1,172 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Image from 'next/image'
+import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { signIn, useSession } from 'next-auth/react'
+import { getProviders, signIn, useSession } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import toast from 'react-hot-toast'
-import { BrandMark } from '@/components/BrandMark'
-import { Button } from '@/components/ui/Button'
-import { Input, Label } from '@/components/ui/Input'
-import { Panel } from '@/components/ui/Panel'
-import { BRAND } from '@/lib/brand'
-import { COPY } from '@/lib/copy'
+import { Icon } from '@/components/sifui/Icon'
+import { AppShell } from '@/components/AppShell'
+import { usePortfolioMode } from '@/components/PortfolioMode'
 import { walletConnectProjectId } from '@/lib/wallet-env'
+
+type AccountProviderMap = NonNullable<Awaited<ReturnType<typeof getProviders>>>
+type AccountProvider = AccountProviderMap[keyof AccountProviderMap]
 
 const WalletAuthOption = dynamic(
   () => import('@/components/WalletAuthOption').then((mod) => mod.WalletAuthOption),
-  { ssr: false }
+  { ssr: false, loading: () => <p className="wau-note" role="status">Loading wallet connection…</p> },
 )
 
-function safeCallbackUrl(value: string | null) {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return '/'
+function safeCallbackUrl(value: string | null, fallback = '/wallet') {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return fallback
   return value
 }
 
-function AuthFields() {
+function OptionCard({ href, title, sub }: { href: string; title: string; sub: string }) {
+  return (
+    <Link href={href} className="wau-card">
+      <span>
+        <strong>{title}</strong>
+        <span>{sub}</span>
+      </span>
+      <Icon name="arrow-right" />
+    </Link>
+  )
+}
+
+function PreviewEntry() {
+  return (
+    <>
+      <OptionCard href="/dashboard" title="Organizer" sub="Manage events and check people in" />
+      <OptionCard href="/wallet" title="Guest" sub="See your tickets" />
+      <p className="wau-note">Demo accounts. Nothing here is real.</p>
+    </>
+  )
+}
+
+function ConnectedEntry() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { data: session, update } = useSession()
-  const defaultTab = searchParams.get('tab') === 'signup' ? 'signup' : 'login'
-  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'))
-  const [tab, setTab] = useState<'login' | 'signup'>(defaultTab)
-  const [email, setEmail] = useState('')
-  const [name, setName] = useState('')
+  const { data: session, update, status } = useSession()
   const [loading, setLoading] = useState(false)
-  const walletAuthEnabled = Boolean(walletConnectProjectId)
+  const [providerLoading, setProviderLoading] = useState(true)
+  const [providers, setProviders] = useState<AccountProvider[]>([])
+  const [error, setError] = useState(searchParams.has('error') ? 'Sign-in could not be completed. Try again with a configured provider.' : '')
+  const prototypeEnabled = providers.some((provider) => provider.id === 'prototype')
+  const callbackUrl = safeCallbackUrl(searchParams.get('callbackUrl'), prototypeEnabled ? '/dashboard' : '/wallet')
 
   useEffect(() => {
-    if (session) router.push(callbackUrl)
-  }, [callbackUrl, session, router])
+    if (session?.user && !providerLoading) router.replace(callbackUrl)
+  }, [callbackUrl, providerLoading, session, router])
 
-  const handleEmailAuth = async () => {
-    if (!email) return toast.error('Enter your email')
+  useEffect(() => {
+    let active = true
+    getProviders()
+      .then((result) => {
+        if (!active) return
+        if (!result) setError('Account services are unavailable. Check the database and authentication configuration.')
+        setProviders(Object.values(result ?? {}))
+      })
+      .catch(() => {
+        if (active) setError('Account services are unavailable. Check the database and authentication configuration.')
+      })
+      .finally(() => {
+        if (active) setProviderLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handlePrototypeAuth = async () => {
+    setError('')
     setLoading(true)
     try {
-      const result = await signIn('email', {
-        email,
-        name: tab === 'signup' ? name : undefined,
-        redirect: false,
-      })
-      if (result?.error) {
-        toast.error('Could not sign in')
+      const result = await signIn('prototype', { redirect: false, redirectTo: callbackUrl })
+      if (!result?.ok || result.error) {
+        setError('The demo workspace is unavailable. Its isolated showcase database and seeded organizer must be configured.')
         return
       }
-      toast.success(tab === 'signup' ? 'Account created' : 'Signed in')
-      await update()
+      const refreshedSession = await update()
+      if (refreshedSession?.user.id !== 'showcase_organizer' || refreshedSession.user.role !== 'ORGANIZER') {
+        setError('The shared prototype session could not be confirmed. No demo access was confirmed.')
+        return
+      }
       router.refresh()
-      router.push(callbackUrl)
+      router.replace(callbackUrl)
     } catch {
-      toast.error('Something went wrong')
+      setError('Account services could not be reached. Try again when the backend is available.')
     } finally {
       setLoading(false)
     }
   }
 
-  return (
-    <div className="min-h-screen grid md:grid-cols-2">
-      {/* Left: venue imagery */}
-      <div className="relative hidden min-h-screen overflow-hidden border-r border-white/10 bg-bg md:block grain-overlay">
-        <Image
-          src="/assets/willcall-hero-drop-v2.webp"
-          alt=""
-          fill
-          priority
-          className="object-cover opacity-86 saturate-110"
-        />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,5,5,0.22)_0%,rgba(5,5,5,0.42)_38%,#050505_100%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_18%_18%,rgba(248,214,247,0.18),transparent_34%),radial-gradient(ellipse_at_84%_70%,rgba(143,217,189,0.11),transparent_32%)]" />
-        <div className="relative flex h-full flex-col justify-between p-12">
-          <BrandMark showPulse />
-          <div>
-            <p className="mb-5 inline-flex rounded-full border border-nav-accent/25 bg-nav-accent/10 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-nav-accent">
-              Tickets · wallet · door
-            </p>
-            <p className="max-w-xl font-display text-6xl leading-[0.9] tracking-tight">
-              Own the room before doors open.
-            </p>
-            <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted">
-              Fast buyer checkout, polished pass delivery, and scanner-ready entry for organizers who care about the whole night.
-            </p>
-            <div className="mt-8 grid max-w-md grid-cols-3 border-y border-white/10 bg-bg/40 backdrop-blur-md">
-              {[
-                ['0', 'signup wall'],
-                ['10s', 'target checkout'],
-                ['QR', 'door ready'],
-              ].map(([value, label]) => (
-                <div key={label} className="border-r border-white/10 px-4 py-4 last:border-r-0">
-                  <p className="font-mono text-xl text-text">{value}</p>
-                  <p className="mt-1 text-[10px] uppercase tracking-[0.14em] text-muted">{label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+  const oauthProviders = providers.filter((provider) => provider.type === 'oauth' || provider.type === 'oidc')
+  const walletEnabled = Boolean(walletConnectProjectId) && providers.some((provider) => provider.id === 'wallet')
 
-      {/* Right: form */}
-      <div className="flex items-center justify-center p-6 md:p-12">
-        <div className="w-full max-w-sm">
-          <BrandMark className="md:hidden mb-8" />
-          <Panel className="p-6">
-            <div className="mb-6 flex rounded-drop bg-panel-2 p-1">
-              <button
-                type="button"
-                onClick={() => setTab('login')}
-                className={`focus-ring flex-1 rounded-drop py-2.5 text-sm font-medium font-sans transition-colors ${tab === 'login' ? 'bg-panel text-text' : 'text-muted hover:text-text'}`}
-              >
-                {COPY.signIn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('signup')}
-                className={`focus-ring flex-1 rounded-drop py-2.5 text-sm font-medium font-sans transition-colors ${tab === 'signup' ? 'bg-panel text-text' : 'text-muted hover:text-text'}`}
-              >
-                {COPY.joinTheRoom}
-              </button>
-            </div>
-            <div className="space-y-4">
-              <div>
-                <Label>Email</Label>
-                <Input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
-              </div>
-              {tab === 'signup' && (
-                <>
-                  <div>
-                    <Label>Name</Label>
-                    <Input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" />
-                  </div>
-                  <p className="rounded-drop border border-white/10 bg-panel-2 px-3 py-2 text-xs leading-relaxed text-muted">
-                    New accounts start as buyers. Organizer access is granted after approval.
-                  </p>
-                </>
-              )}
-              <Button className="w-full" onClick={handleEmailAuth} disabled={loading}>
-                {loading ? 'Sending...' : tab === 'login' ? COPY.signInEmail : 'Create account'}
-              </Button>
-              {walletAuthEnabled && (
-                <>
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
-                    <div className="relative flex justify-center"><span className="bg-panel px-3 text-xs text-muted">or continue with</span></div>
-                  </div>
-                  <WalletAuthOption callbackUrl={callbackUrl} />
-                </>
-              )}
-            </div>
-          </Panel>
-          <p className="text-xs text-muted text-center mt-6">By continuing, you agree to {BRAND.name}&apos;s Terms of Service.</p>
-        </div>
+  return (
+    <>
+      {providerLoading && <p className="wau-note" role="status">Checking sign-in methods…</p>}
+      {status === 'authenticated' && <p className="wau-note" role="status">Opening your account…</p>}
+      {error && <p className="wau-error" role="alert">{error}</p>}
+      <div className="wau-actions">
+        {prototypeEnabled && (
+          <button
+            type="button"
+            className="sf-button sf-button--primary"
+            disabled={loading || status === 'loading' || status === 'authenticated'}
+            onClick={handlePrototypeAuth}
+          >
+            {loading ? 'Opening demo workspace…' : 'Open demo workspace'}
+          </button>
+        )}
+        {oauthProviders.map((provider) => (
+          <button
+            key={provider.id}
+            type="button"
+            className="wau-card"
+            disabled={loading}
+            onClick={async () => {
+              setLoading(true)
+              setError('')
+              try {
+                await signIn(provider.id, { redirectTo: callbackUrl })
+              } catch {
+                setError('The sign-in provider could not be reached.')
+              } finally {
+                setLoading(false)
+              }
+            }}
+          >
+            <span>
+              <strong>Continue with {provider.name}</strong>
+            </span>
+            <Icon name="arrow-right" />
+          </button>
+        ))}
       </div>
-    </div>
+      {walletEnabled && <WalletAuthOption callbackUrl={callbackUrl} />}
+      {!providerLoading && !prototypeEnabled && oauthProviders.length === 0 && !walletEnabled && (
+        <p className="wau-note">
+          No sign-in methods are available. You can still <Link href="/events">browse events</Link>.
+        </p>
+      )}
+      {prototypeEnabled && <p className="wau-note">Demo accounts. Nothing here is real.</p>}
+    </>
   )
 }
 
 export function AuthWalletForm() {
-  return <AuthFields />
+  const portfolioMode = usePortfolioMode()
+  return (
+    <AppShell>
+      <div className="wc-wrap wc-page">
+        <div className="wau-wrap">
+          <h1 className="wau-title">Sign in</h1>
+          {portfolioMode ? <PreviewEntry /> : <ConnectedEntry />}
+        </div>
+      </div>
+    </AppShell>
+  )
 }

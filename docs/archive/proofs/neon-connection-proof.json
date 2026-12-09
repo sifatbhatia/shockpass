@@ -1,0 +1,27 @@
+{
+  "executedAt": "2026-10-10T17:29:58.540Z",
+  "origin": "https://willcall.siftion.com",
+  "eventsReadFromAPI": [
+    {
+      "id": "showcase_event_neon_district",
+      "title": "After Hours"
+    },
+    {
+      "id": "showcase_event_synthwave_after_dark",
+      "title": "Soft Focus"
+    },
+    {
+      "id": "showcase_event_bass_protocol",
+      "title": "Assembly"
+    }
+  ],
+  "databaseBookingReadBack": true,
+  "bookingId": "cmuxh06l00001bgurvhxym35u",
+  "ticketId": "cmuxh07ne0002bgurpjq6y6wp",
+  "ticketStatus": "VALID",
+  "rotatingQRReturned": true,
+  "paymentCollected": false,
+  "emailSent": false,
+  "sessionVerified": false,
+  "checkInVerified": false
+}

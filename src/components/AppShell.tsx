@@ -1,6 +1,7 @@
 import { DropNav } from '@/components/ui/DropNav'
 import { SiteFooter } from '@/components/SiteFooter'
 import { cn } from '@/lib/cn'
+import { PageMotion } from '@/components/motion/Motion'
 
 type AppShellProps = {
   children: React.ReactNode
@@ -11,27 +12,6 @@ type AppShellProps = {
   footer?: boolean
 }
 
-export function AppShell({
-  children,
-  className,
-  mainClassName,
-  stickyNav = true,
-  heroUnderNav = false,
-  footer = true,
-}: AppShellProps) {
-  return (
-    <div className={cn('min-h-screen bg-bg', className)}>
-      <DropNav sticky={stickyNav} heroUnderNav={heroUnderNav} />
-      <main
-        className={cn(
-          'mx-auto max-w-[1650px]',
-          heroUnderNav && 'max-w-none',
-          mainClassName
-        )}
-      >
-        {children}
-      </main>
-      {footer && <SiteFooter />}
-    </div>
-  )
+export function AppShell({ children, className, mainClassName, footer = true }: AppShellProps) {
+  return <div className={cn('wc-app', className)}><DropNav /><main id="main-content" className={cn('wc-main', mainClassName)}><PageMotion />{children}</main>{footer && <SiteFooter />}</div>
 }

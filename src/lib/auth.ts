@@ -3,8 +3,38 @@ import Credentials from 'next-auth/providers/credentials'
 import Google from 'next-auth/providers/google'
 import Apple from 'next-auth/providers/apple'
 import { prisma } from './prisma'
-import { verifyMessage } from 'viem'
+import { isAddress, verifyMessage } from 'viem'
 import { UserRole } from '@/generated/prisma/enums'
+
+const SHOWCASE_ORGANIZER_ID = 'showcase_organizer'
+const SHOWCASE_ORGANIZER_EMAIL = 'organizer@willcall.example'
+const SHOWCASE_ORGANIZER_NAME = 'WillCall demo organizer'
+
+// Never expose shared-identity access against a personal or production database.
+function showcaseSignInEnabled() {
+  if (process.env.WILLCALL_MODE !== 'prototype' || process.env.WILLCALL_DATABASE_KIND !== 'showcase') return false
+  if (!process.env.DATABASE_URL) return false
+
+  try {
+    const databaseUrl = new URL(process.env.DATABASE_URL)
+    return (databaseUrl.protocol === 'postgresql:' || databaseUrl.protocol === 'postgres:') && databaseUrl.pathname === '/willcall'
+  } catch {
+    return false
+  }
+}
+
+async function getShowcaseOrganizer() {
+  if (!showcaseSignInEnabled()) return null
+
+  const user = await prisma.user.findUnique({
+    where: { id: SHOWCASE_ORGANIZER_ID },
+    select: { id: true, email: true, name: true, role: true },
+  })
+  if (!user || user.id !== SHOWCASE_ORGANIZER_ID || user.email !== SHOWCASE_ORGANIZER_EMAIL || user.role !== UserRole.ORGANIZER) return null
+
+  // The organizer profile is editable, but the shared session label stays explicit.
+  return { ...user, name: SHOWCASE_ORGANIZER_NAME }
+}
 
 type AuthUser = {
   role?: string
@@ -29,33 +59,30 @@ declare module '@auth/core/jwt' {
     id: string
     role: string
     walletAddress?: string | null
+    prototype?: boolean
   }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth } = NextAuth({
   providers: [
-    Credentials({
-      id: 'email',
-      name: 'Email',
-      credentials: {
-        email: { label: 'Email', type: 'email' },
-        name: { label: 'Name', type: 'text', optional: true },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email) return null
-        const email = credentials.email as string
-
-        let user = await prisma.user.findUnique({ where: { email } })
-        if (!user) {
-          const name = (credentials.name as string) || email.split('@')[0]
-          user = await prisma.user.create({
-            data: { email, name, role: UserRole.ATTENDEE, authProvider: 'EMAIL' },
-          })
-        }
-
-        return { id: user.id, email: user.email, name: user.name, image: user.avatarUrl, role: user.role, walletAddress: user.walletAddress }
-      },
-    }),
+    // Browser-local preview needs no server credentials provider. Typed email
+    // alone must never create a signed session or claim an existing account.
+    ...(showcaseSignInEnabled()
+      ? [Credentials({
+          id: 'prototype',
+          name: 'Shared prototype workspace',
+          credentials: {},
+          async authorize() {
+            try {
+              const user = await getShowcaseOrganizer()
+              if (!user) return null
+              return { ...user, image: null, walletAddress: null }
+            } catch {
+              return null
+            }
+          },
+        })]
+      : []),
     Credentials({
       id: 'wallet',
       name: 'Wallet',
@@ -65,14 +92,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         address: { label: 'Address', type: 'text' },
       },
       async authorize(credentials) {
-        if (!credentials?.address || !credentials?.signature) return null
-        const address = credentials.address as string
-        const signature = credentials.signature as string
-        const message = (credentials.message as string) || 'Sign in to Willcall'
+        const { address, signature, message } = credentials
+        if (typeof address !== 'string' || !isAddress(address)) return null
+        if (typeof signature !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/.test(signature)) return null
+        if (typeof message !== 'string' || !message.trim()) return null
 
-        const valid = verifyMessage({ address: address as `0x${string}`, message, signature: signature as `0x${string}` })
-
-        if (!valid) return null
+        try {
+          const valid = await verifyMessage({ address, message, signature: signature as `0x${string}` })
+          if (!valid) return null
+        } catch {
+          // Malformed or unsupported signatures are failed sign-ins, not errors.
+          return null
+        }
 
         let user = await prisma.user.findUnique({ where: { walletAddress: address.toLowerCase() } })
         if (!user) {
@@ -106,7 +137,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       : []),
   ],
   callbacks: {
-    async jwt({ token, user, trigger }) {
+    async jwt({ token, user, account, trigger }) {
+      if (user) token.prototype = account?.provider === 'prototype'
+
+      if (token.prototype) {
+        // Recheck isolation and the seeded role on session reads and updates.
+        // A changed role must never turn the shared identity into an admin.
+        if ((user && user.id !== SHOWCASE_ORGANIZER_ID) || (!user && token.id !== SHOWCASE_ORGANIZER_ID)) return null
+        try {
+          const organizer = await getShowcaseOrganizer()
+          if (!organizer) return null
+          token.id = organizer.id
+          token.email = organizer.email
+          token.name = organizer.name
+          token.picture = null
+          token.role = UserRole.ORGANIZER
+          token.walletAddress = null
+          return token
+        } catch {
+          return null
+        }
+      }
+
       if (user) {
         const authUser = user as AuthUser
         token.id = user.id!

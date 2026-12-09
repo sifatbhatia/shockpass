@@ -1,0 +1,202 @@
+{
+  "verifiedAt": "2026-10-10T22:11:43.522938+00:00",
+  "origin": "https://willcall.siftion.com",
+  "route": "/backstage",
+  "version": "c65f3295-8c0c-40a3-81cc-8e35f8e63494",
+  "browser": "Edge (Chromium)",
+  "menu": {
+    "mouse": {
+      "open": false,
+      "expanded": "false",
+      "trace": [
+        {
+          "event": "pointerdown",
+          "target": "path",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu"
+        },
+        {
+          "event": "pointerup",
+          "target": "svg",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu"
+        },
+        {
+          "event": "click",
+          "target": "svg",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu"
+        },
+        {
+          "event": "beforetoggle",
+          "target": "NAV",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu",
+          "old": "closed",
+          "next": "open"
+        },
+        {
+          "event": "toggle",
+          "target": "NAV",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu",
+          "old": "closed",
+          "next": "open"
+        },
+        {
+          "event": "pointerdown",
+          "target": "path",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu"
+        },
+        {
+          "event": "pointerup",
+          "target": "path",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu"
+        },
+        {
+          "event": "click",
+          "target": "path",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu"
+        },
+        {
+          "event": "beforetoggle",
+          "target": "NAV",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu",
+          "old": "open",
+          "next": "closed"
+        },
+        {
+          "event": "toggle",
+          "target": "NAV",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu",
+          "old": "open",
+          "next": "closed"
+        }
+      ]
+    },
+    "emulatedTouch": {
+      "open": false,
+      "expanded": "false",
+      "trace": [
+        {
+          "event": "pointerdown",
+          "target": "path",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu"
+        },
+        {
+          "event": "pointerup",
+          "target": "path",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu"
+        },
+        {
+          "event": "click",
+          "target": "svg",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu"
+        },
+        {
+          "event": "beforetoggle",
+          "target": "NAV",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu",
+          "old": "closed",
+          "next": "open"
+        },
+        {
+          "event": "toggle",
+          "target": "NAV",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu",
+          "old": "closed",
+          "next": "open"
+        },
+        {
+          "event": "pointerdown",
+          "target": "path",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu"
+        },
+        {
+          "event": "pointerup",
+          "target": "path",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu"
+        },
+        {
+          "event": "click",
+          "target": "path",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu"
+        },
+        {
+          "event": "beforetoggle",
+          "target": "NAV",
+          "open": true,
+          "expanded": "true",
+          "label": "Close menu",
+          "old": "open",
+          "next": "closed"
+        },
+        {
+          "event": "toggle",
+          "target": "NAV",
+          "open": false,
+          "expanded": "false",
+          "label": "Open menu",
+          "old": "open",
+          "next": "closed"
+        }
+      ]
+    }
+  },
+  "hover": [
+    {
+      "icon": "theme",
+      "before": "none",
+      "after": "none"
+    },
+    {
+      "icon": "hamburger",
+      "before": "none",
+      "after": "none"
+    },
+    {
+      "icon": "event arrow",
+      "before": "none",
+      "after": "none"
+    }
+  ],
+  "release": {
+    "command": "npm run deploy",
+    "exitCode": 0,
+    "minimumFreeMemoryGB": 5.15,
+    "peakJobCommitGB": 2.95,
+    "workers": 2,
+    "cpuAffinityLogicalProcessors": 2
+  }
+}

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
-import { prisma } from '@/lib/prisma'
+
 import { siteConfig } from '@/lib/seo'
-import { EventStatus, EventVisibility } from '@/generated/prisma/enums'
+
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -10,7 +10,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteConfig.url}/organizers`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.8 },
   ]
 
+  if (!process.env.DATABASE_URL) return staticRoutes
+
   try {
+    const [{ prisma }, { EventStatus, EventVisibility }] = await Promise.all([
+      import('@/lib/prisma'),
+      import('@/generated/prisma/enums'),
+    ])
     const events = await prisma.event.findMany({
       where: {
         visibility: EventVisibility.PUBLIC,

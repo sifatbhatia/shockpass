@@ -21,6 +21,7 @@
 
 # next.js
 /.next/
+/.next-404-preview/
 /out/
 
 # production
@@ -49,3 +50,13 @@ next-env.d.ts
 /src/generated/prisma
 
 .vercel
+
+# Cloudflare deployment output and local-only secrets
+/.open-next/
+/.wrangler/
+.dev.vars*
+.worker-secrets*.json
+
+# local agent tooling
+/.claude/
+skills-lock.json

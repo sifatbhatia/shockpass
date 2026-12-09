@@ -1,7 +1,7 @@
 export const BRAND = {
-  name: 'Willcall',
+  name: 'WillCall',
   monogram: 'WC',
-  tagline: 'Ticketing built for drops, hype, and packed rooms.',
+  tagline: 'Event tickets and organizer tools.',
   domain: 'willcall.app',
   demoEmail: 'demo@willcall.app',
   logo: {

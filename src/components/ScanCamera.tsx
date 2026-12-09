@@ -3,9 +3,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, useCallback } from 'react'
 import type { Html5Qrcode as Html5QrcodeType } from 'html5-qrcode'
 
-export type CameraState = 'loading' | 'ready' | 'denied' | 'unavailable'
+type CameraState = 'loading' | 'ready' | 'denied' | 'unavailable'
 
-export type ScanCameraHandle = {
+type ScanCameraHandle = {
   switchCamera: () => Promise<void>
   toggleTorch: () => Promise<boolean>
   retry: () => Promise<void>
@@ -159,66 +159,60 @@ export const ScanCamera = forwardRef<ScanCameraHandle, ScanCameraProps>(function
   if (!active) return null
 
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-black">
+    <div className="wco-camera">
       {/* Camera viewport */}
-      <div ref={containerRef} className="min-h-[320px] w-full md:min-h-[420px]" />
+      <div ref={containerRef} className="wco-camera-viewport" />
 
       {/* Scan frame — corner brackets only */}
       {state === 'ready' && !paused && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="relative h-52 w-52">
-            <span className="absolute -top-[3px] -left-[3px] h-7 w-7 rounded-tl-md border-l-[3px] border-t-[3px] border-white/80" />
-            <span className="absolute -top-[3px] -right-[3px] h-7 w-7 rounded-tr-md border-r-[3px] border-t-[3px] border-white/80" />
-            <span className="absolute -bottom-[3px] -left-[3px] h-7 w-7 rounded-bl-md border-b-[3px] border-l-[3px] border-white/80" />
-            <span className="absolute -bottom-[3px] -right-[3px] h-7 w-7 rounded-br-md border-b-[3px] border-r-[3px] border-white/80" />
+        <div className="wco-camera-frame">
+          <div className="wco-camera-corners">
+            <span />
+            <span />
+            <span />
+            <span />
           </div>
         </div>
       )}
 
       {/* Loading */}
       {state === 'loading' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-          <p className="mt-3 text-xs text-white/60 font-sans">Starting camera…</p>
+        <div className="wco-camera-overlay">
+          <div className="wco-camera-spinner" aria-hidden="true" />
+          <small>Starting camera…</small>
         </div>
       )}
 
       {/* Denied */}
       {state === 'denied' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 px-6 text-center">
-          <CameraOffIcon className="mb-3 h-8 w-8 text-[#ef4444]" />
-          <p className="text-sm font-medium text-white/80 font-sans">Camera access denied</p>
-          <p className="mt-1 max-w-xs text-xs text-white/50 font-sans">
-            Allow camera access in your browser settings, then tap retry below.
-          </p>
+        <div className="wco-camera-overlay">
+          <CameraOffIcon className="wco-camera-icon" />
+          <p>Camera access denied</p>
+          <small>Allow camera access in your browser settings, then retry.</small>
         </div>
       )}
 
       {/* Unavailable */}
       {state === 'unavailable' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 px-6 text-center">
-          <CameraOffIcon className="mb-3 h-8 w-8 text-white/40" />
-          <p className="text-sm font-medium text-white/80 font-sans">Camera unavailable</p>
-          <p className="mt-1 max-w-xs text-xs text-white/50 font-sans">
-            No camera found or another app is using it. Use manual lookup below.
-          </p>
+        <div className="wco-camera-overlay">
+          <CameraOffIcon className="wco-camera-icon" />
+          <p>Camera unavailable</p>
+          <small>No camera found or another app is using it. Use the manual code field instead.</small>
         </div>
       )}
 
       {/* Paused overlay */}
       {paused && state === 'ready' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/65">
-          <p className="text-sm font-medium text-white/80 font-sans">Scanning paused</p>
+        <div className="wco-camera-overlay">
+          <p>Scanning paused</p>
         </div>
       )}
 
       {/* Camera ready indicator */}
       {state === 'ready' && !paused && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2">
-          <div className="flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 backdrop-blur-sm">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#22c55e]" />
-            <span className="text-[11px] font-medium uppercase tracking-wider text-white/70 font-sans">Camera ready</span>
-          </div>
+        <div className="wco-camera-status">
+          <span className="wco-camera-dot" aria-hidden="true" />
+          Live
         </div>
       )}
     </div>

@@ -1,479 +1,371 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { useParams, useSearchParams, useRouter } from 'next/navigation'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
-import { Elements } from '@stripe/react-stripe-js'
+import { Icon } from '@/components/sifui/Icon'
+import { Stepper } from '@/components/sifui/Overlays'
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { loadStripe } from '@stripe/stripe-js'
 import { AppShell } from '@/components/AppShell'
-import { Panel } from '@/components/ui/Panel'
-import { Button } from '@/components/ui/Button'
-import { Input, Label, FieldHint } from '@/components/ui/Input'
-import { StepIndicator } from '@/components/ui/StepIndicator'
-import { SectionLabel } from '@/components/ui/SectionLabel'
-import { PassSkeleton } from '@/components/ui/Skeleton'
-import { HoldTimer, StripePaymentForm } from '@/components/StripeCheckoutForm'
+import { usePortfolioMode, usePrototypeMode } from '@/components/PortfolioMode'
+import { getDemoEventBySlug, type DemoEvent } from '@/lib/demo-events'
+import { createPreviewBooking, getPreviewBookings, type PreviewBooking } from '@/lib/preview-store'
 import { trpc } from '@/trpc/client'
-import { COPY } from '@/lib/copy'
-import toast from 'react-hot-toast'
+import { DeskState, eventDate, Poster, tierAvailable, type DeskEvent, type DeskTier } from '@/components/attendee/Desk'
+import { HoldTimer } from '@/components/StripeCheckoutForm'
+import { formatMoney } from '@/lib/format'
 
-const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-  ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
-  : null
+type Buyer = { email: string; name: string; phone: string }
 
-const CHECKOUT_STEPS = [
-  { id: 'hold', label: 'Hold' },
-  { id: 'pay', label: 'Pay' },
-]
-
-function TrustStrip() {
-  const items = [
-    { label: COPY.trustSecure, icon: 'trust-icon-lock' },
-    { label: COPY.trustInstant, icon: 'trust-icon-wallet' },
-    { label: 'Fast checkout', icon: 'trust-icon-fast' },
-    { label: COPY.trustNoAccount, icon: 'trust-icon-guest' },
-  ]
-
+function BuyerFields({ buyer, setBuyer }: { buyer: Buyer; setBuyer: (buyer: Buyer) => void }) {
   return (
-    <ul className="grid gap-3 text-xs text-muted font-sans grid-cols-2 sm:grid-cols-4">
-      {items.map((item) => (
-        <li
-          key={item.label}
-          className="flex items-center gap-3 rounded-[14px] border border-border/60 bg-panel/30 px-3 h-14"
-        >
-          <span
-            className={`trust-icon-sheet ${item.icon} h-8 w-8 shrink-0 rounded-full bg-bg`}
-            aria-hidden
-          />
-          <span className="leading-tight">{item.label}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <label className="sf-field">
+        <span className="sf-field__label">name</span>
+        <input name="name" required maxLength={150} autoComplete="name" value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} />
+      </label>
+      <label className="sf-field">
+        <span className="sf-field__label">email</span>
+        <input name="email" type="email" required maxLength={254} autoComplete="email" value={buyer.email} onChange={(e) => setBuyer({ ...buyer, email: e.target.value })} />
+      </label>
+    </>
   )
 }
 
-function OrderStub({
-  tierName,
-  eventTitle,
-  venueName,
-  eventDate,
-  posterUrl,
-  qty,
-  subtotal,
-  fees,
-  discount,
-  total,
-}: {
-  tierName: string
-  eventTitle?: string
-  venueName?: string
-  eventDate?: string
-  posterUrl?: string | null
-  qty: number
+function Summary({ event, tier, quantity, subtotal, fees = 0, discount = 0, total, preview = false }: {
+  event: DeskEvent
+  tier: DeskTier
+  quantity: number
   subtotal: number
-  fees: number
-  discount: number
+  fees?: number
+  discount?: number
   total: number
+  preview?: boolean
 }) {
   return (
-    <div className="rounded-[24px] border border-border/60 bg-gradient-to-b from-panel/90 to-panel-2/60 shadow-panel overflow-hidden">
-      {(eventTitle || posterUrl) && (
-        <div className="relative h-28 w-full">
-          {posterUrl ? (
-            <Image src={posterUrl} alt="" fill className="object-cover" />
-          ) : (
-            <div className="absolute inset-0 skeleton-shimmer" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-panel/90 via-panel/60 to-transparent" />
-          {eventTitle && (
-            <div className="absolute bottom-3 left-6 right-6">
-              <SectionLabel>Your hold</SectionLabel>
-              <p className="font-display text-xl leading-tight tracking-tight line-clamp-1">{eventTitle}</p>
-            </div>
-          )}
+    <aside className="wco2-summary">
+      <div className="wco2-summary-event">
+        <Poster event={event} />
+        <div>
+          <h2>{event.title}</h2>
+          <p>{eventDate(event.startsAt, event.timezone)}</p>
+          <p>{event.venueName}, {event.city}</p>
         </div>
-      )}
-      <div className="relative p-6">
-        <span className="pass-notch-left" aria-hidden />
-        <span className="pass-notch-right" aria-hidden />
-        {venueName && (
-          <p className="text-xs text-muted font-sans mb-1">{venueName}</p>
-        )}
-        {eventDate && (
-          <p className="text-xs text-muted font-sans mb-3">{eventDate}</p>
-        )}
-        <p className="font-semibold font-sans">{tierName}</p>
-        <p className="mt-0.5 text-xs text-muted font-sans">
-          {qty} ticket{qty > 1 ? 's' : ''}
-        </p>
-        <div className="my-4 border-t border-dashed border-border/60" />
-        <dl className="space-y-2 text-sm font-sans">
-          <div className="flex justify-between text-muted">
-            <dt>Subtotal</dt>
-            <dd className="font-mono">${subtotal.toFixed(2)}</dd>
-          </div>
-          <div className="flex justify-between text-muted">
-            <dt>Fees</dt>
-            <dd className="font-mono">${fees.toFixed(2)}</dd>
-          </div>
-          {discount > 0 && (
-            <div className="flex justify-between text-success">
-              <dt>Promo</dt>
-              <dd className="font-mono">−${discount.toFixed(2)}</dd>
-            </div>
-          )}
-          <div className="flex justify-between border-t border-border pt-3 font-semibold text-text">
-            <dt>Total</dt>
-            <dd className="font-mono text-lg text-acid">${total.toFixed(2)}</dd>
-          </div>
-        </dl>
       </div>
+      <dl className="wco2-lines">
+        <div>
+          <dt>{tier.name} x {quantity}</dt>
+          <dd>{formatMoney(subtotal, tier.currency)}</dd>
+        </div>
+        {!preview && (
+          <div>
+            <dt>Fees</dt>
+            <dd>{formatMoney(fees, tier.currency)}</dd>
+          </div>
+        )}
+        {discount > 0 && (
+          <div>
+            <dt>Discount</dt>
+            <dd>-{formatMoney(discount, tier.currency)}</dd>
+          </div>
+        )}
+        <div className="wco2-total">
+          <dt>Total</dt>
+          <dd>{formatMoney(total, tier.currency)}</dd>
+        </div>
+      </dl>
+    </aside>
+  )
+}
+
+function QuantityRow({ value, max, onChange }: { value: number; max: number; onChange: (next: number) => void; disabled?: boolean }) {
+  return <Stepper label="tickets" value={value} min={1} max={max} onChange={onChange} />
+}
+
+function PreviewReceipt({ booking, event, tier }: { booking: PreviewBooking; event: DemoEvent; tier: DeskTier }) {
+  return (
+    <section className="wc-wrap wc-page">
+      <h1 className="wc-h1">Your tickets are ready</h1>
+      <div className="wco2-grid">
+        <div>
+          <p className="wco2-note">{booking.name} - {booking.email}</p>
+          <div className="wau-actions">
+            {booking.passes.map((pass, index) => (
+              <Link className="sf-button sf-button--primary" key={pass.id} href={`/tickets/${encodeURIComponent(pass.id)}`}>
+                {booking.passes.length > 1 ? `open ticket ${index + 1}` : 'open ticket'}
+              </Link>
+            ))}
+            <Link className="sf-button sf-button--ghost" href="/wallet">go to my tickets</Link>
+          </div>
+        </div>
+        <Summary event={event} tier={tier} quantity={booking.quantity} subtotal={booking.totalCents} total={booking.totalCents} preview />
+      </div>
+    </section>
+  )
+}
+
+function PreviewCheckout({ event, tierId, initialQuantity }: { event: DemoEvent; tierId: string; initialQuantity: number }) {
+  const [quantity, setQuantity] = useState(initialQuantity)
+  const [buyer, setBuyer] = useState<Buyer>({ email: '', name: '', phone: '' })
+  const [error, setError] = useState('')
+  const [booking, setBooking] = useState<PreviewBooking | null>(null)
+  const saving = useRef(false)
+  const tier = event.ticketTiers.find((item) => item.id === tierId)
+  if (!tier || !tierAvailable(tier) || event.status === 'SOLD_OUT') {
+    return <DeskState title="Ticket selection unavailable" back={`/events/${event.slug}`}>Choose another ticket before continuing.</DeskState>
+  }
+  const max = Math.max(0, Math.min(10, tier.maxPerOrder, tier.quantityTotal - tier.quantitySold))
+  if (quantity > max) {
+    return <DeskState title="Too many tickets selected" back={`/events/${event.slug}`}>Return to the event and choose a quantity within this ticket&apos;s limit.</DeskState>
+  }
+
+  function save() {
+    if (saving.current) return
+    if (!buyer.name.trim()) { setError('Enter your full name.'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyer.email.trim())) { setError('Enter a valid email address.'); return }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max || !tier) { setError('Choose an available ticket quantity.'); return }
+    saving.current = true
+    try {
+      const saved = createPreviewBooking(event, tier.id, quantity, buyer.email.trim(), buyer.name.trim())
+      const persisted = getPreviewBookings().find((item) => item.id === saved.id)
+      if (!persisted || persisted.passes.length !== quantity) throw new Error('The booking could not be saved in this browser.')
+      setBooking(persisted)
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to save the preview booking.')
+      saving.current = false
+    }
+  }
+
+  if (booking) return <PreviewReceipt booking={booking} event={event} tier={tier} />
+
+  return (
+    <section className="wc-wrap wc-page">
+      <Link href={`/events/${event.slug}`} className="wco2-back">
+        <Icon name="arrow-left" />
+        change tickets
+      </Link>
+      <h1 className="wc-h1">Checkout</h1>
+      <div className="wco2-grid">
+        <form className="sf-form" onSubmit={(e) => { e.preventDefault(); save() }}>
+          <BuyerFields buyer={buyer} setBuyer={setBuyer} />
+          <label className="sf-field">
+            <span className="sf-field__label">quantity</span>
+            <QuantityRow value={quantity} max={max} onChange={setQuantity} />
+          </label>
+          <p className="wco2-note">No payment is taken.</p>
+          {error && <p className="wco2-error" role="alert">{error}</p>}
+          <button className="sf-button sf-button--primary">complete order</button>
+        </form>
+        <Summary event={event} tier={tier} quantity={quantity} subtotal={tier.priceCents * quantity} total={tier.priceCents * quantity} preview />
+      </div>
+    </section>
+  )
+}
+
+function LivePayment({ onConfirmed, expiresAt }: { onConfirmed: (paymentIntentId: string) => Promise<void>; expiresAt: Date | null }) {
+  const stripe = useStripe()
+  const elements = useElements()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const disabled = !!expiresAt && now >= expiresAt.getTime()
+  return (
+    <div className="wco2-payment">
+      <PaymentElement options={{ layout: 'tabs' }} />
+      <button
+        className="sf-button sf-button--primary"
+        disabled={!stripe || !elements || busy || disabled}
+        onClick={async () => {
+          if (!stripe || !elements) return
+          setBusy(true)
+          setError('')
+          try {
+            const result = await stripe.confirmPayment({ elements, redirect: 'if_required' })
+            if (result.error) setError(result.error.message || 'Payment could not be completed.')
+            else if (result.paymentIntent?.status === 'succeeded') await onConfirmed(result.paymentIntent.id)
+            else setError('Payment is not yet confirmed. Check the payment details before continuing.')
+          } catch (cause) {
+            setError(cause instanceof Error ? cause.message : 'Could not confirm payment.')
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? 'confirming…' : 'complete order'}
+      </button>
+      {error && <p className="wco2-error" role="alert">{error}</p>}
     </div>
   )
 }
 
-export default function CheckoutPage() {
-  const { slug } = useParams<{ slug: string }>()
-  const searchParams = useSearchParams()
+function LiveCheckout({ slug, tierId, initialQuantity }: { slug: string; tierId: string; initialQuantity: number }) {
   const router = useRouter()
-
-  const tierId = searchParams.get('tier')
-  const qty = parseInt(searchParams.get('qty') || '1', 10)
-
-  const { data: tier } = trpc.ticket.getTier.useQuery({ id: tierId || '' }, { enabled: !!tierId })
-  const { data: event } = trpc.event.getBySlug.useQuery({ slug }, { enabled: !!slug })
-  const { data: availability } = trpc.ticket.checkAvailability.useQuery(
-    { tierId: tierId || '', quantity: qty },
-    { enabled: !!tierId }
-  )
-
-  const [email, setEmail] = useState('')
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
+  const prototype = usePrototypeMode()
+  const [quantity, setQuantity] = useState(initialQuantity)
+  const [buyer, setBuyer] = useState<Buyer>({ email: '', name: '', phone: '' })
   const [promoInput, setPromoInput] = useState('')
   const [promoCode, setPromoCode] = useState('')
-  const [clientSecret, setClientSecret] = useState<string | null>(null)
-  const [orderMeta, setOrderMeta] = useState<{
-    orderId: string
-    paymentIntentId: string
-    walletAccessToken: string
-    holdExpiresAt: Date | null
-  } | null>(null)
-  const [errors, setErrors] = useState<{ email?: string; name?: string }>({})
-
-  const pricing = trpc.order.previewPricing.useQuery(
-    {
-      eventId: tier?.eventId || '',
-      ticketTierId: tierId || '',
-      quantity: qty,
-      promoCode: promoCode || undefined,
-    },
-    { enabled: !!tier?.eventId && !!tierId }
-  )
-
+  const [error, setError] = useState('')
+  const [order, setOrder] = useState<{ orderId: string; clientSecret: string; walletAccessToken: string; holdExpiresAt: Date | null } | null>(null)
+  const [serverPreviewToken, setServerPreviewToken] = useState('')
+  const [stripe] = useState(() => process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY) : null)
+  const eventQuery = trpc.event.getBySlug.useQuery({ slug })
+  const tierQuery = trpc.ticket.getTier.useQuery({ id: tierId })
+  const event = eventQuery.data
+  const tier = tierQuery.data
+  const fallback = !!event?.id.startsWith('demo_event_') || !!tier?.id.startsWith('demo_tier_')
+  const validTier = !!event && !!tier && event.id === tier.eventId && !fallback
+  const availability = trpc.ticket.checkAvailability.useQuery({ tierId, quantity }, { enabled: validTier })
+  const pricing = trpc.order.previewPricing.useQuery({ eventId: event?.id || '', ticketTierId: tierId, quantity, promoCode: promoCode || undefined }, { enabled: validTier })
+  const createOrder = trpc.order.create.useMutation()
   const confirmOrder = trpc.order.confirm.useMutation()
+  const max = tier && availability.data ? Math.max(0, Math.min(10, tier.maxPerOrder, availability.data.available)) : 0
 
-  const createOrder = trpc.order.create.useMutation({
-    onSuccess: (data) => {
-      if (data.demoCheckout) {
-        toast.success('Tickets issued')
-        router.push(`/wallet?access=${data.walletAccessToken}`)
+  if (eventQuery.error || tierQuery.error || availability.error || pricing.error || fallback) {
+    return (
+      <DeskState title="Checkout unavailable" back={`/events/${slug}`} retry={() => { eventQuery.refetch(); tierQuery.refetch(); if (validTier) { availability.refetch(); pricing.refetch() } }}>
+        {eventQuery.error?.message || tierQuery.error?.message || availability.error?.message || pricing.error?.message || 'Live inventory is unavailable. Preview records cannot be purchased here.'}
+      </DeskState>
+    )
+  }
+  if (eventQuery.isLoading || tierQuery.isLoading || (validTier && (availability.isLoading || pricing.isLoading))) return <DeskState title="Loading checkout…" />
+  if (!event || !tier || !validTier) return <DeskState title="Ticket does not belong to this event" back={`/events/${slug}`} />
+  if (['CANCELLED', 'COMPLETED', 'SOLD_OUT'].includes(event.status) || !availability.data?.canPurchase || quantity > max) {
+    return <DeskState title="Tickets are not available" back={`/events/${slug}`}>Return to the event to choose another ticket or quantity.</DeskState>
+  }
+  const price = pricing.data
+  if (!price) return <DeskState title="Pricing unavailable" back={`/events/${slug}`} />
+
+  async function start() {
+    if (!event || !tier || createOrder.isPending || pricing.isFetching || availability.isFetching) return
+    if (!buyer.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyer.email.trim())) { setError('Enter a full name and valid email address.'); return }
+    if (!prototype && !stripe && price!.totalCents > 0) { setError('Live payment is not configured. No order has been created.'); return }
+    if (price!.promoError) { setError(price!.promoError); return }
+    setError('')
+    try {
+      const result = await createOrder.mutateAsync({
+        eventId: event.id,
+        ticketTierId: tier.id,
+        quantity,
+        buyerEmail: buyer.email.trim(),
+        buyerName: buyer.name.trim(),
+        buyerPhone: buyer.phone.trim() || undefined,
+        promoCode: promoCode || undefined,
+      })
+      if (result.demoCheckout) {
+        if (prototype && result.walletAccessToken) { router.push(`/wallet?access=${encodeURIComponent(result.walletAccessToken)}`); return }
+        setServerPreviewToken(result.walletAccessToken || '')
+        setError('The server issued tickets without collecting payment. This was not a paid checkout.')
         return
       }
-      setClientSecret(data.clientSecret)
-      setOrderMeta({
-        orderId: data.orderId,
-        paymentIntentId: (data as { paymentIntentId?: string }).paymentIntentId || '',
-        walletAccessToken: data.walletAccessToken || '',
-        holdExpiresAt: data.holdExpiresAt ? new Date(data.holdExpiresAt) : null,
-      })
-      toast.success('Tickets held — complete payment')
-    },
-    onError: (e) => toast.error(e.message),
-  })
-
-  const subtotal = (pricing.data?.subtotalCents ?? 0) / 100
-  const fees = (pricing.data?.feesCents ?? 0) / 100
-  const total = (pricing.data?.totalCents ?? 0) / 100
-  const discount = (pricing.data?.discountCents ?? 0) / 100
-  const step = clientSecret ? 'pay' : 'hold'
-
-  const promoStatus = useMemo(() => {
-    if (!promoCode) return 'idle'
-    if (pricing.isFetching) return 'applying'
-    if (pricing.data?.discountCents && pricing.data.discountCents > 0) return 'applied'
-    if (pricing.data?.promoError) return 'invalid'
-    return 'applying'
-  }, [promoCode, pricing.isFetching, pricing.data?.discountCents, pricing.data?.promoError])
-
-  const validate = () => {
-    const newErrors: { email?: string; name?: string } = {}
-    if (!email) newErrors.email = 'Email is required'
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) newErrors.email = 'Invalid email format'
-    if (!name) newErrors.name = 'Name is required'
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
-
-  const handleStartCheckout = () => {
-    if (!tierId || !tier) return
-    if (!validate()) return
-    createOrder.mutate({
-      eventId: tier.eventId,
-      ticketTierId: tierId,
-      quantity: qty,
-      buyerEmail: email,
-      buyerName: name || undefined,
-      buyerPhone: phone || undefined,
-      promoCode: promoCode || undefined,
-    })
-  }
-
-  const handlePaymentSuccess = async (walletAccessToken: string, paymentIntentId: string) => {
-    if (!orderMeta) return
-    try {
-      await confirmOrder.mutateAsync({
-        orderId: orderMeta.orderId,
-        paymentIntentId,
-        walletAccessToken,
-      })
-      toast.success('Payment confirmed')
-      router.push(`/wallet?access=${walletAccessToken}`)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not confirm order')
+      if (!result.clientSecret || !result.walletAccessToken) throw new Error('The server did not provide payment details. No payment was taken.')
+      setOrder({ orderId: result.orderId, clientSecret: result.clientSecret, walletAccessToken: result.walletAccessToken, holdExpiresAt: result.holdExpiresAt ? new Date(result.holdExpiresAt) : null })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to start checkout.')
     }
   }
 
-  const handleApplyPromo = () => {
-    if (!promoInput.trim()) return
-    setPromoCode(promoInput.trim())
-  }
-
-  const handleRemovePromo = () => {
-    setPromoCode('')
-    setPromoInput('')
-  }
-
-  const formattedDate = event?.startsAt
-    ? new Date(event.startsAt).toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : undefined
-
-  const ctaLabel =
-    step === 'hold'
-      ? `Continue to payment · $${total.toFixed(2)}`
-      : `Pay $${total.toFixed(2)}`
-
-  if (!tier || !availability) {
-    return (
-      <AppShell mainClassName="max-w-lg px-6 py-12" footer={false}>
-        <PassSkeleton />
-      </AppShell>
-    )
-  }
-
-  if (!availability.canPurchase) {
-    return (
-      <AppShell footer={false}>
-        <div className="flex min-h-[60vh] items-center justify-center px-6 text-center">
-          <div className="animate-fade-up">
-            <h1 className="font-display text-4xl tracking-tight mb-2">Not available</h1>
-            <Link href={`/events/${slug}`} className="focus-ring text-sm text-acid hover:underline font-sans">
-              {COPY.getTickets}
-            </Link>
-          </div>
-        </div>
-      </AppShell>
-    )
-  }
-
   return (
-    <AppShell mainClassName="px-6 py-10 md:py-14" footer={false}>
-      <div className="mx-auto max-w-[1120px]">
-        {/* Mobile bottom bar — step 1 only */}
-        {step === 'hold' && (
-          <div className="fixed bottom-0 left-0 right-0 z-90 bg-bg/86 backdrop-blur-lg border-t border-border/60 px-4 py-3 pb-[env(safe-area-inset-bottom,16px)] lg:hidden">
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-semibold text-lg font-sans tabular-nums">${total.toFixed(2)}</span>
-              <Button
-                className="flex-1 h-14 rounded-[999px] bg-acid text-bg hover:bg-[#ff6f3d] hover:-translate-y-0.5 active:translate-y-0 disabled:bg-acid/60 disabled:text-muted disabled:hover:bg-acid/60 disabled:hover:translate-y-0 shadow-glow-acid text-sm font-semibold"
-                onClick={handleStartCheckout}
-                disabled={createOrder.isPending}
-              >
-                {createOrder.isPending ? 'Holding…' : ctaLabel}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        <div className="grid gap-10 lg:grid-cols-[1fr_380px] lg:gap-14">
-          {/* Form column */}
-          <div className="animate-fade-up order-2 lg:order-1">
-            {/* Step indicator */}
-            <StepIndicator
-              steps={CHECKOUT_STEPS}
-              current={step}
-              className="mb-6"
-            />
-
-            {step === 'hold' ? (
-              <>
-                <h1 className="font-display text-4xl tracking-tight md:text-5xl">{COPY.lockTickets}</h1>
-                <p className="mt-2 text-sm text-muted text-pretty font-sans">
-                  Enter your details to lock your tickets.
-                </p>
-
-                <div className="mt-8 space-y-5">
-                  <div>
-                    <Label className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      Email <span className="text-danger">*</span>
-                    </Label>
-                    <Input
-                      type="email"
-                      value={email}
-                      onChange={(e) => { setEmail(e.target.value); setErrors((prev) => ({ ...prev, email: undefined })) }}
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                      className="h-[52px] rounded-[13px]"
-                      error={!!errors.email}
-                    />
-                    {errors.email && <FieldHint error>{errors.email}</FieldHint>}
-                  </div>
-                  <div>
-                    <Label className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      Name <span className="text-danger">*</span>
-                    </Label>
-                    <Input
-                      value={name}
-                      onChange={(e) => { setName(e.target.value); setErrors((prev) => ({ ...prev, name: undefined })) }}
-                      placeholder="Your name"
-                      autoComplete="name"
-                      className="h-[52px] rounded-[13px]"
-                      error={!!errors.name}
-                    />
-                    {errors.name && <FieldHint error>{errors.name}</FieldHint>}
-                  </div>
-                  <div>
-                    <Label className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      Phone <span className="text-muted-deep">(optional)</span>
-                    </Label>
-                    <Input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      autoComplete="tel"
-                      className="h-[52px] rounded-[13px]"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                      Promo code
-                    </Label>
-                    <div className="grid grid-cols-[1fr_auto] gap-2">
-                      <Input
-                        mono
-                        value={promoInput}
-                        onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                        placeholder="MAYA20"
-                        className="h-[52px] rounded-[13px]"
-                        disabled={promoStatus === 'applied'}
-                      />
-                      {promoStatus === 'applied' ? (
-                        <button
-                          onClick={handleRemovePromo}
-                          className="h-[52px] px-5 rounded-[13px] text-sm font-medium text-danger border border-danger/30 hover:bg-danger/10 transition-colors"
-                        >
-                          Remove
-                        </button>
-                      ) : (
-                        <button
-                          onClick={handleApplyPromo}
-                          disabled={!promoInput.trim() || promoStatus === 'applying'}
-                          className="h-[52px] px-5 rounded-[13px] text-sm font-medium bg-acid/10 text-acid border border-acid/30 hover:bg-acid/20 disabled:opacity-40 disabled:pointer-events-none transition-colors"
-                        >
-                          {promoStatus === 'applying' ? (
-                            <span className="inline-block w-4 h-4 border-2 border-acid/30 border-t-acid rounded-full animate-spin" />
-                          ) : (
-                            'Apply'
-                          )}
-                        </button>
-                      )}
-                    </div>
-                    {promoStatus === 'applied' && (
-                      <FieldHint>{promoCode} applied</FieldHint>
-                    )}
-                    {promoStatus === 'invalid' && pricing.data?.promoError && (
-                      <FieldHint error>{pricing.data.promoError}</FieldHint>
-                    )}
-                  </div>
+    <section className="wc-wrap wc-page">
+      <Link href={`/events/${slug}`} className="wco2-back">
+        <Icon name="arrow-left" />
+        change tickets
+      </Link>
+      <h1 className="wc-h1">Checkout</h1>
+      <div className="wco2-grid">
+        <div>
+          {order ? (
+            <>
+              {order.holdExpiresAt && (
+                <div className="wco2-holdchip">
+                  <HoldTimer expiresAt={order.holdExpiresAt} />
                 </div>
-              </>
-            ) : (
-              <>
-                <h1 className="font-display text-4xl tracking-tight md:text-5xl">Pay securely</h1>
-                {orderMeta?.holdExpiresAt && (
-                  <div className="mt-3">
-                    <HoldTimer expiresAt={orderMeta.holdExpiresAt} />
-                  </div>
-                )}
-
-                <Panel glow="acid" className="mt-8 p-6">
-                  {stripePromise && orderMeta && clientSecret && (
-                    <Elements stripe={stripePromise} options={{ clientSecret }}>
-                      <StripePaymentForm
-                        walletAccessToken={orderMeta.walletAccessToken}
-                        onSuccess={handlePaymentSuccess}
-                        buttonLabel={`Pay $${total.toFixed(2)}`}
-                        disabled={createOrder.isPending}
-                      />
-                    </Elements>
-                  )}
-                </Panel>
-              </>
-            )}
-          </div>
-
-          {/* Summary column */}
-          <aside className="order-1 lg:order-2 lg:sticky lg:top-[112px] lg:self-start animate-fade-up">
-            <OrderStub
-              tierName={tier.name}
-              eventTitle={event?.title}
-              venueName={event?.venueName}
-              eventDate={formattedDate}
-              posterUrl={event?.posterUrl}
-              qty={qty}
-              subtotal={subtotal}
-              fees={fees}
-              discount={discount}
-              total={total}
-            />
-            {step === 'hold' && (
-              <>
-                <Button
-                  className="mt-4 hidden lg:flex w-full h-14 rounded-[999px] bg-acid text-bg hover:bg-[#ff6f3d] hover:-translate-y-0.5 active:translate-y-0 disabled:bg-acid/60 disabled:text-muted disabled:hover:bg-acid/60 disabled:hover:translate-y-0 shadow-glow-acid text-sm font-semibold"
-                  onClick={handleStartCheckout}
-                  disabled={createOrder.isPending}
-                >
-                  {createOrder.isPending ? 'Holding…' : ctaLabel}
-                </Button>
-                <p className="hidden lg:block text-xs text-center text-muted mt-3 leading-relaxed">
-                  No account required. Your pass lands in your wallet after payment.
-                </p>
-              </>
-            )}
-          </aside>
+              )}
+              {stripe && (
+                <Elements stripe={stripe} options={{ clientSecret: order.clientSecret }}>
+                  <LivePayment
+                    expiresAt={order.holdExpiresAt}
+                    onConfirmed={async (paymentIntentId) => {
+                      await confirmOrder.mutateAsync({ orderId: order.orderId, paymentIntentId, walletAccessToken: order.walletAccessToken })
+                      router.push(`/wallet?access=${encodeURIComponent(order.walletAccessToken)}`)
+                    }}
+                  />
+                </Elements>
+              )}
+            </>
+          ) : (
+            <form className="sf-form" onSubmit={(e) => { e.preventDefault(); start() }}>
+              <BuyerFields buyer={buyer} setBuyer={setBuyer} />
+              <label className="sf-field">
+                <span className="sf-field__label">phone <span className="sf-field__optional">optional</span></span>
+                <input type="tel" autoComplete="tel" value={buyer.phone} onChange={(e) => setBuyer({ ...buyer, phone: e.target.value })} />
+              </label>
+              <label className="sf-field">
+                <span className="sf-field__label">quantity</span>
+                <QuantityRow value={quantity} max={max} onChange={setQuantity} disabled={createOrder.isPending || !!serverPreviewToken} />
+              </label>
+              <div className="sf-field">
+                <span className="sf-field__label">Promo code</span>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                  <input value={promoInput} onChange={(e) => setPromoInput(e.target.value)} />
+                  <button type="button" className="sf-button sf-button--secondary" onClick={() => setPromoCode(promoInput.trim())}>
+                    {promoCode ? 'Update' : 'Apply'}
+                  </button>
+                </div>
+              </div>
+              {price.promoError && <p className="sf-field__error" role="alert">{price.promoError}</p>}
+              <button
+                className="sf-button sf-button--primary"
+                disabled={createOrder.isPending || pricing.isFetching || availability.isFetching || !!serverPreviewToken || !!price.promoError}
+              >
+                {createOrder.isPending ? 'Saving order…' : 'Complete order'}
+              </button>
+            </form>
+          )}
+          {error && <p className="wco2-error" role="alert">{error}</p>}
+          {serverPreviewToken && (
+            <Link href={`/wallet?access=${encodeURIComponent(serverPreviewToken)}`} className="sf-button sf-button--secondary">
+              View tickets
+            </Link>
+          )}
         </div>
-
-        {/* Trust badges */}
-        <div className="mt-12 border-t border-border/40 pt-8">
-          <TrustStrip />
-        </div>
+        <Summary event={event} tier={tier} quantity={quantity} preview={prototype} subtotal={price.subtotalCents} fees={price.feesCents} discount={price.discountCents} total={price.totalCents} />
       </div>
+    </section>
+  )
+}
+
+function CheckoutContent() {
+  const { slug } = useParams<{ slug: string }>()
+  const params = useSearchParams()
+  const isDemo = usePortfolioMode()
+  const tierId = params.get('tier') || ''
+  const quantityRaw = params.get('qty') ?? '1'
+  const quantity = /^\d+$/.test(quantityRaw) ? Number(quantityRaw) : NaN
+  if (!tierId || !Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+    return <DeskState title="Choose your tickets first" back={`/events/${slug}`}>Select a ticket and a quantity from 1 to 10 on the event page.</DeskState>
+  }
+  if (isDemo) {
+    const event = getDemoEventBySlug(slug)
+    return event
+      ? <PreviewCheckout key={`${slug}-${tierId}-${quantity}`} event={event} tierId={tierId} initialQuantity={quantity} />
+      : <DeskState title="Preview event not found" />
+  }
+  return <LiveCheckout key={`${slug}-${tierId}-${quantity}`} slug={slug} tierId={tierId} initialQuantity={quantity} />
+}
+
+export default function CheckoutPage() {
+  return (
+    <AppShell>
+      <Suspense fallback={<DeskState title="Loading checkout…" />}>
+        <CheckoutContent />
+      </Suspense>
     </AppShell>
   )
 }

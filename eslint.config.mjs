@@ -12,10 +12,29 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    ".github/skills/**",
+    ".github/**",
+    ".claude/**",
     ".impeccable/**",
     ".cursor/**",
+    // Generated or vendored output, not source:
+    "public/**",
+    "src/generated/**",
+    ".open-next/**",
+    ".wrangler/**",
+    ".next-404-preview/**",
   ]),
+  {
+    rules: {
+      // next.config sets images.unoptimized, so next/image adds nothing over img.
+      "@next/next/no-img-element": "off",
+    },
+  },
+  {
+    files: ["scripts/**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

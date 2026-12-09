@@ -1,21 +1,16 @@
-'use client'
+"use client"
 
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { ScanPageContent } from '@/components/ScanPageContent'
-import { PassSkeleton } from '@/components/ui/Skeleton'
 
-function ScanContent() {
-  const searchParams = useSearchParams()
-  const eventId = searchParams.get('event') ?? ''
+import { PreviewScanner } from '@/components/operations/Scanner'
 
-  return <ScanPageContent eventId={eventId} />
+function ScanRoute() {
+
+  const params = useSearchParams()
+  return <PreviewScanner key={params.get('event') ?? 'select'} eventId={params.get('event') ?? ''} />
 }
 
 export default function ScanPage() {
-  return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-bg"><PassSkeleton /></div>}>
-      <ScanContent />
-    </Suspense>
-  )
+  return <Suspense fallback={<p role="status">Loading check-in…</p>}><ScanRoute /></Suspense>
 }

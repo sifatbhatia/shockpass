@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { publicProcedure, protectedProcedure, organizerProcedure } from '../init'
+import { isPrototypeRuntime, isBrowserPreviewRuntime } from '@/lib/runtime-mode'
 import { TRPCError } from '@trpc/server'
 import { prisma } from '@/lib/prisma'
 import { createStripeClient, isStripeConfigured } from '@/lib/stripe'
@@ -54,7 +55,7 @@ async function computePricing(
       console.warn('[order.computePricing] Database unavailable, checking demo tier:', error)
     }
   }
-  if (!tier) {
+  if (!tier && isBrowserPreviewRuntime()) {
     tier = getDemoTierById(tierId)
   }
   if (!tier || tier.eventId !== eventId) {
@@ -156,7 +157,7 @@ export const orderRouter = {
         }
       }
       const demoEvent = DEMO_EVENTS.find((item) => item.id === eventId)
-      if (!event && demoEvent) {
+      if (!event && demoEvent && isBrowserPreviewRuntime()) {
         const pricing = await computePricing(eventId, ticketTierId, quantity, promoCodeInput)
         if (pricing.promoError && promoCodeInput) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: pricing.promoError })
@@ -172,6 +173,12 @@ export const orderRouter = {
       }
       if (!event) throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found' })
 
+      if (!isPrototypeRuntime() && !isStripeConfigured()) {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Payment is not configured. No booking or charge was created.' })
+      }
+      if (!['LIVE', 'SCHEDULED'].includes(event.status) || event.endsAt <= new Date()) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'This event is not accepting bookings' })
+      }
       const tier = event.ticketTiers.find((t) => t.id === ticketTierId)
       if (!tier) throw new TRPCError({ code: 'NOT_FOUND', message: 'Ticket tier not found' })
 
@@ -196,10 +203,10 @@ export const orderRouter = {
       if (existingOrder) {
         return {
           orderId: existingOrder.id,
-          clientSecret: existingOrder.stripePaymentIntentId,
+          clientSecret: isPrototypeRuntime() ? null : existingOrder.stripePaymentIntentId,
           holdExpiresAt: existingOrder.holdExpiresAt,
           walletAccessToken: existingOrder.walletAccessToken,
-          demoCheckout: !isStripeConfigured(),
+          demoCheckout: isPrototypeRuntime(),
         }
       }
 
@@ -213,7 +220,7 @@ export const orderRouter = {
         : await resolveBuyer(buyerEmail, buyerName)
 
       const walletAccessToken = generateIdempotencyKey()
-      const stripeReady = isStripeConfigured()
+      const stripeReady = !isPrototypeRuntime() && isStripeConfigured()
 
       const paymentIntent = stripeReady
         ? await createStripeClient(event.stripeAccountId || undefined).paymentIntents.create({
@@ -245,7 +252,7 @@ export const orderRouter = {
           feesCents: pricing.feesCents,
           totalCents: pricing.totalCents,
           paymentStatus: stripeReady ? 'PENDING' : 'PENDING',
-          stripePaymentIntentId: paymentIntent?.id ?? `demo_pi_${key}`,
+          stripePaymentIntentId: paymentIntent?.id ?? `prototype_nocharge_${key}`,
           idempotencyKey: key,
           promoCodeId: pricing.promoCodeId,
           referralCode,
@@ -338,7 +345,7 @@ export const orderRouter = {
   getByAccessToken: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      if (input.token.startsWith('demo_wallet_')) {
+      if (isBrowserPreviewRuntime() && input.token.startsWith('demo_wallet_')) {
         const [, , ...rest] = input.token.split('_')
         const timestamp = rest.pop()
         const quantityRaw = rest.pop()

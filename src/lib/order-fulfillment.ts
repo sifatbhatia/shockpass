@@ -40,6 +40,11 @@ export async function fulfillOrder(orderId: string) {
   if (order.paymentStatus === 'PAID') return { orderId, tickets: order.quantity, alreadyPaid: true }
 
   const tickets = await prisma.$transaction(async (tx) => {
+    // Claim once inside the transaction. A concurrent fulfillment cannot issue duplicate passes.
+    const claim = await tx.order.updateMany({ where: { id: order.id, paymentStatus: 'PENDING' }, data: { paymentStatus: 'PAID', holdExpiresAt: null } })
+    if (claim.count === 0) return []
+    const reserved = await tx.$executeRaw`UPDATE "TicketTier" SET "quantitySold" = "quantitySold" + ${order.quantity} WHERE "id" = ${order.ticketTierId} AND "quantitySold" + ${order.quantity} <= "quantityTotal"`
+    if (reserved !== 1) throw new Error('Not enough tickets remain to fulfill this booking')
     const created = []
     for (let i = 0; i < order.quantity; i++) {
       const qrToken = generateQRToken()
@@ -59,15 +64,7 @@ export async function fulfillOrder(orderId: string) {
       created.push({ ...ticket, qrToken })
     }
 
-    await tx.ticketTier.update({
-      where: { id: order.ticketTierId },
-      data: { quantitySold: { increment: order.quantity } },
-    })
-
-    await tx.order.update({
-      where: { id: order.id },
-      data: { paymentStatus: 'PAID', holdExpiresAt: null },
-    })
+    // Inventory and order state were committed atomically above.
 
     if (order.promoCodeId) {
       await tx.promoCode.update({

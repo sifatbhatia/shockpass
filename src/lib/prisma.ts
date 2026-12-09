@@ -7,9 +7,24 @@ const globalForPrisma = globalThis as unknown as {
 
 const databaseUrl = process.env.DATABASE_URL
 
-function createPrismaClient() {
+function createPrismaClient(): PrismaClient {
   if (!databaseUrl) {
-    throw new Error('DATABASE_URL is not configured')
+    return new Proxy({} as PrismaClient, {
+      get(_target, prop) {
+        if (prop === '$connect' || prop === '$disconnect') return async () => {}
+        if (prop === '$transaction') {
+          return async (fn: unknown) => {
+            if (typeof fn === 'function') return (fn as (client: PrismaClient) => unknown)(createPrismaClient())
+            throw new Error('DATABASE_URL is not configured')
+          }
+        }
+        return new Proxy({}, {
+          get: () => async () => {
+            throw new Error('DATABASE_URL is not configured')
+          },
+        })
+      },
+    })
   }
 
   if (databaseUrl.startsWith('prisma+postgres://')) {
@@ -17,7 +32,9 @@ function createPrismaClient() {
   }
 
   return new PrismaClient({
-    adapter: new PrismaPg({ connectionString: databaseUrl }),
+    // Workers cannot reuse a TCP connection owned by a completed request.
+    // Release every checked-out connection instead of caching it in the isolate.
+    adapter: new PrismaPg({ connectionString: databaseUrl, maxUses: 1 }),
   })
 }
 

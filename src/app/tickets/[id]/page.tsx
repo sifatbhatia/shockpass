@@ -3,302 +3,254 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
-import { PassSkeleton } from '@/components/ui/Skeleton'
-import { EventPoster } from '@/components/EventPoster'
-import { BRAND } from '@/lib/brand'
-import { trpc } from '@/trpc/client'
-import { format } from 'date-fns'
-import toast from 'react-hot-toast'
+import Link from 'next/link'
+import { ButtonLink } from '@/components/sifui/Button'
+import { Icon } from '@/components/sifui/Icon'
 import { QRCodeSVG } from 'qrcode.react'
-import { cn } from '@/lib/cn'
-import { ArrowLeft, Ticket } from 'lucide-react'
+import { AppShell } from '@/components/AppShell'
+import { usePortfolioMode } from '@/components/PortfolioMode'
+import { findPreviewPass, getPreviewBookings, PREVIEW_UPDATED, type PreviewBooking, type PreviewPass } from '@/lib/preview-store'
+import { getDemoEventBySlug } from '@/lib/demo-events'
+import { trpc } from '@/trpc/client'
+import { DeskState, Poster } from '@/components/attendee/Desk'
+import { formatEventDate, formatEventTime } from '@/lib/format'
 
-function TicketDetailContent() {
-  const { id } = useParams<{ id: string }>()
-  const searchParams = useSearchParams()
-  const accessToken = searchParams.get('access')
-  const { status } = useSession()
-  const router = useRouter()
-
-  const authTicket = trpc.wallet.getTicket.useQuery({ id }, { enabled: !!id && !accessToken && status === 'authenticated' })
-  const guestTicket = trpc.wallet.getTicketGuest.useQuery(
-    { id, accessToken: accessToken || '' },
-    { enabled: !!id && !!accessToken }
-  )
-
-  const ticket = accessToken ? guestTicket.data : authTicket.data
-  const isLoading = accessToken ? guestTicket.isLoading : authTicket.isLoading
-
-  const authQr = trpc.wallet.getRotatingQR.useQuery(
-    { ticketId: id },
-    { enabled: !!id && !accessToken && status === 'authenticated', refetchInterval: 25_000 }
-  )
-  const guestQr = trpc.wallet.getRotatingQRGuest.useQuery(
-    { ticketId: id, accessToken: accessToken || '' },
-    { enabled: !!id && !!accessToken, refetchInterval: 25_000 }
-  )
-  const qr = accessToken ? guestQr.data : authQr.data
-
-  const [showTransfer, setShowTransfer] = useState(false)
-  const [transferEmail, setTransferEmail] = useState('')
-
-  const initiateTransfer = trpc.wallet.initiateTransfer.useMutation({
-    onSuccess: () => { toast.success('Transfer started'); setShowTransfer(false) },
-    onError: (e) => toast.error(e.message),
-  })
-
-  useEffect(() => {
-    if (!accessToken && status === 'unauthenticated') router.push('/auth')
-  }, [status, router, accessToken])
-
-  if (isLoading || (!accessToken && status === 'loading')) {
-    return (
-      <div className="min-h-screen bg-[#030303] px-6 py-10">
-        <div className="mx-auto max-w-[1180px]">
-          <PassSkeleton />
-        </div>
-      </div>
-    )
-  }
-
-  if (!ticket) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#030303]">
-        <p className="text-muted font-sans">Pass not found</p>
-      </div>
-    )
-  }
-
-  const s = ticket.status
-  const isValid = s === 'VALID'
-  const isCheckedIn = s === 'CHECKED_IN'
-  const isTransferred = s === 'TRANSFERRED'
-  const isUnavailable = s === 'REFUNDED' || s === 'VOIDED'
-  const canTransfer = isValid && !accessToken
-  const statusLabel = isValid ? 'Valid' : isCheckedIn ? 'Checked in' : isTransferred ? 'Transferred' : s === 'REFUNDED' ? 'Refunded' : 'Voided'
-
+function BackLink({ accessToken }: { accessToken?: string | null }) {
+  const href = accessToken ? `/wallet?access=${encodeURIComponent(accessToken)}` : '/wallet'
   return (
-    <div
-      className="min-h-screen"
-      style={{
-        background: `
-          radial-gradient(circle at 20% 0%, rgba(132,204,22,0.10), transparent 30%),
-          radial-gradient(circle at 80% 0%, rgba(168,85,247,0.10), transparent 34%),
-          #030303
-        `
-      }}
-    >
-      <div className="mx-auto w-full max-w-[1180px] px-5 py-6 pb-16 sm:px-6 sm:pb-24 sm:pt-8">
-        {/* ── Back —— */}
-        <a
-          href={accessToken ? `/wallet?access=${accessToken}` : '/wallet'}
-          className="inline-flex items-center gap-1.5 h-10 text-sm text-muted font-sans transition-colors hover:text-text focus-ring rounded-sm mb-6"
-        >
-          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
-          My Wallet
-        </a>
+    <Link href={href} className="wcp-back">
+      <Icon name="arrow-left" />
+      back to my tickets
+    </Link>
+  )
+}
 
-        {/* ── Two-column layout —— */}
-        {/* QR card first in DOM for mobile ordering (appears on top on small screens) */}
-        <div className="grid gap-10 items-start md:grid-cols-[minmax(280px,420px)_minmax(360px,520px)] md:gap-16">
-
-          {/* ── Right: QR Pass Card (first in DOM for mobile) —— */}
-          <div
-            className="w-full overflow-hidden rounded-[28px] border border-white/12 md:order-2"
-            style={{
-              maxWidth: 'min(100%, 460px)',
-              boxShadow: '0 24px 80px rgba(0,0,0,0.55), 0 0 80px rgba(255,122,61,0.08)',
-            }}
-          >
-            {/* QR panel */}
-            <div className="bg-[#f5f5f5] px-9 pb-7 pt-9 grid place-items-center text-center">
-              {isCheckedIn ? (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <div className="flex h-60 w-60 items-center justify-center rounded-[18px] bg-black/5 border border-black/10">
-                    <span className="font-display text-4xl text-black/30">✓</span>
-                  </div>
-                  <p className="text-sm font-sans text-black/60">Checked in — QR no longer active</p>
-                </div>
-              ) : isTransferred ? (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <div className="flex h-60 w-60 items-center justify-center rounded-[18px] bg-black/5 border border-black/10">
-                    <span className="font-mono text-sm text-black/40">Transferred</span>
-                  </div>
-                  <p className="text-sm font-sans text-black/60">This pass has been transferred to another wallet</p>
-                </div>
-              ) : isUnavailable ? (
-                <div className="flex flex-col items-center gap-4 py-4">
-                  <div className="flex h-60 w-60 items-center justify-center rounded-[18px] bg-black/5 border border-black/10">
-                    <span className="font-mono text-sm text-black/40">Unavailable</span>
-                  </div>
-                  <p className="text-sm font-sans text-black/60">Pass unavailable</p>
-                </div>
-              ) : (
-                <>
-                  <div className="flex h-60 w-60 items-center justify-center rounded-[18px] border-8 border-[rgba(0,0,0,0.08)] bg-white p-2">
-                    {qr?.token ? (
-                      <QRCodeSVG value={qr.token} size={200} bgColor="#ffffff" fgColor="#050505" level="M" />
-                    ) : (
-                      <div className="flex h-48 w-48 items-center justify-center rounded bg-black/5">
-                        <span className="font-mono text-3xl font-bold text-black/50">{BRAND.monogram}</span>
-                      </div>
-                    )}
-                  </div>
-                  <p className="mt-3 text-xs text-[#111] font-mono text-center">
-                    Rotating QR · refreshes every 25s
-                  </p>
-                </>
-              )}
-            </div>
-
-            {/* Pass info section */}
-            <div
-              className="p-6"
-              style={{
-                background: 'linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0)), #070707',
-              }}
-            >
-              <div className="flex items-center gap-3 mb-4">
-                <span className="font-display text-2xl tracking-tight text-white">{ticket.ticketTier.name}</span>
-                <span
-                  className={cn(
-                    'inline-flex items-center h-7 rounded-full px-3 text-[11px] font-bold uppercase tracking-wider font-sans border',
-                    isCheckedIn
-                      ? 'border-electric/30 bg-electric/15 text-electric'
-                      : isValid
-                        ? 'border-success/30 bg-success/12 text-success'
-                        : isTransferred
-                          ? 'border-yellow/30 bg-yellow/15 text-yellow'
-                          : 'border-border bg-panel-2 text-muted'
-                  )}
-                >
-                  {statusLabel}
-                </span>
-              </div>
-              <p className="text-sm text-muted font-sans">{ticket.event.venueName || 'Venue TBD'}</p>
-              <p className="mt-1 text-xs text-muted-deep font-mono">
-                {format(new Date(ticket.event.startsAt), 'EEE MMM d · h:mm a')}
-              </p>
-
-              {/* Transfer button (only for valid, non-guest tickets) */}
-              {canTransfer && (
-                <div className="mt-6">
-                  <button
-                    onClick={() => setShowTransfer(!showTransfer)}
-                    className="w-full inline-flex items-center justify-center min-h-[44px] rounded-full border border-border bg-transparent text-sm font-medium font-sans text-text transition-colors hover:bg-white/[0.05] hover:border-white/20 focus-ring"
-                  >
-                    Transfer pass
-                  </button>
-                  {showTransfer && (
-                    <div className="mt-3 space-y-2">
-                      <Input
-                        value={transferEmail}
-                        onChange={(e) => setTransferEmail(e.target.value)}
-                        placeholder="Recipient email"
-                        type="email"
-                      />
-                      <Button
-                        className="w-full min-h-[44px]"
-                        onClick={() => initiateTransfer.mutate({ ticketId: id, recipientEmail: transferEmail })}
-                      >
-                        Send transfer
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Past / transferred notice */}
-              {!canTransfer && !accessToken && (
-                <div className="mt-6">
-                  <button
-                    disabled
-                    className="w-full inline-flex items-center justify-center min-h-[44px] rounded-full border border-border/40 bg-transparent text-sm font-medium font-sans text-muted-deep cursor-not-allowed"
-                  >
-                    {isCheckedIn ? 'Already checked in' : isTransferred ? 'Pass transferred' : isUnavailable ? 'Pass unavailable' : 'Transfer pass'}
-                  </button>
-                </div>
-              )}
-
-              {/* Entry details */}
-              <div className="mt-6 pt-4 border-t border-border/60 text-xs text-muted-deep font-sans space-y-1">
-                {ticket?.id && (
-                  <p>Ticket ID: {String(ticket.id).slice(0, 12).toUpperCase()}</p>
-                )}
-                <p className="mt-3 text-muted">Have this ready at the door.</p>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Left: Event Summary —— */}
-          <div className="md:order-1">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-nav-accent mb-2">
-              Door pass
-            </p>
-            <h1
-              className="font-display leading-[0.9] tracking-tight text-text"
-              style={{ fontSize: 'clamp(48px, 7vw, 84px)', letterSpacing: '-0.05em' }}
-            >
-              {ticket.event.title}
-            </h1>
-            <p className="mt-3 font-mono text-sm text-muted">
-              {format(new Date(ticket.event.startsAt), 'EEE MMM d · h:mm a')}
-            </p>
-            <p className="mt-1 text-sm text-muted font-sans">
-              {ticket.event.venueName || 'Venue TBD'}
-            </p>
-            <div className="mt-4 flex items-center gap-3">
-              <span
-                className={cn(
-                  'inline-flex items-center h-7 rounded-full px-3 text-[11px] font-bold uppercase tracking-wider font-sans border',
-                  isCheckedIn
-                    ? 'border-electric/30 bg-electric/15 text-electric'
-                    : isValid
-                      ? 'border-success/30 bg-success/12 text-success'
-                      : isTransferred
-                        ? 'border-yellow/30 bg-yellow/15 text-yellow'
-                        : 'border-border bg-panel-2 text-muted'
-                )}
-                >
-                {statusLabel}
-                </span>
-                <span className="text-sm text-muted font-sans">{ticket.ticketTier.name}</span>
-                </div>
-
-            {/* Mobile: poster badge */}
-            <div className="mt-6 md:hidden">
-              <div className="relative h-32 w-full overflow-hidden rounded-pass border border-border bg-panel-2">
-                {ticket.event.posterUrl ? (
-                  <EventPoster src={ticket.event.posterUrl} title={ticket.event.title} />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-acid/20 to-acid/5">
-                    <Ticket className="h-10 w-10 text-acid/40" strokeWidth={1.5} />
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </div>
+function QrZone({ state, children, code, hint }: { state: string; children: React.ReactNode; code: string; hint?: string }) {
+  return (
+    <div className="wcp-qr">
+      <p className="wcp-qr-state">{state.toLowerCase()}</p>
+      {children}
+      <p className="wcp-code">{code}</p>
+      {hint && <p className="wcp-hint">{hint}</p>}
     </div>
   )
 }
 
+function PassCard({ art, title, dateLine, venueLine, holder, tierName, children }: {
+  art: React.ReactNode
+  title: string
+  dateLine: string
+  venueLine: string
+  holder: string
+  tierName: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="wcp-pass">
+      {art}
+      <div className="wcp-pass-body">
+        <h1>{title}</h1>
+        <p className="wcp-sub">{dateLine}</p>
+        <p className="wcp-sub">{venueLine}</p>
+        <p className="wcp-holder">{holder} - {tierName}</p>
+      </div>
+      <div className="wcp-tear" aria-hidden="true" />
+      {children}
+    </div>
+  )
+}
+
+function PreviewTicket({ id }: { id: string }) {
+  const [loaded, setLoaded] = useState(false)
+  const [pass, setPass] = useState<PreviewPass | null>(null)
+  const [booking, setBooking] = useState<PreviewBooking | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    function refresh() {
+      try {
+        const bookings = getPreviewBookings()
+        const found = bookings.flatMap((item) => item.passes).find((item) => item.id === id) || findPreviewPass(id)
+        setPass(found || null)
+        setBooking(found ? bookings.find((item) => item.id === found.bookingId) || null : null)
+        setError('')
+      } catch {
+        setError('The local booking could not be read. Browser storage may be blocked.')
+      }
+      setLoaded(true)
+    }
+    refresh()
+    window.addEventListener('storage', refresh)
+    window.addEventListener('focus', refresh)
+    window.addEventListener(PREVIEW_UPDATED, refresh)
+    return () => {
+      window.removeEventListener('storage', refresh)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener(PREVIEW_UPDATED, refresh)
+    }
+  }, [id])
+  if (!loaded) return <DeskState title="opening ticket…" />
+  if (error) return <DeskState title="ticket unavailable">{error}</DeskState>
+  if (!pass) return <DeskState title="ticket not found">This ticket may belong to another browser, or its booking has been removed.</DeskState>
+  const admitted = pass.status === 'admitted'
+  const event = getDemoEventBySlug(pass.eventSlug)
+  const dateLine = `${formatEventDate(pass.startsAt, event?.timezone)} at ${formatEventTime(pass.startsAt, event?.timezone)}`
+  return (
+    <section className="wc-wrap wc-page">
+      <BackLink />
+      <PassCard
+        art={<Poster event={{ title: pass.eventTitle, posterUrl: pass.posterUrl }} className="wcp-art" />}
+        title={pass.eventTitle}
+        dateLine={dateLine}
+        venueLine={`${pass.venueName}, ${pass.city}`}
+        holder={pass.holderName}
+        tierName={pass.tierName}
+      >
+        <QrZone state={admitted ? 'Admitted' : 'Valid'} code={pass.id} hint="show this code at the door.">
+          <QRCodeSVG value={pass.code} size={200} level="M" bgColor="#ffffff" fgColor="#151515" marginSize={2} title={`Pass for ${pass.holderName}`} />
+        </QrZone>
+      </PassCard>
+      <div className="wcp-actions">
+        <ButtonLink href={`/events/${pass.eventSlug}`} variant="ghost">event details</ButtonLink>
+        <button className="sf-button sf-button--ghost" onClick={() => window.print()}>print</button>
+      </div>
+      {booking && booking.passes.length > 1 && (
+        <p className="wcp-detail">
+          This booking has {booking.passes.length} tickets:{' '}
+          {booking.passes.map((item, index) => (
+            <span key={item.id}>
+              {index > 0 && ' '}
+              <Link href={`/tickets/${encodeURIComponent(item.id)}`}>Ticket {index + 1}</Link>
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function LiveTicket({ id, accessToken }: { id: string; accessToken: string | null }) {
+  const { status } = useSession()
+  const router = useRouter()
+  const authTicket = trpc.wallet.getTicket.useQuery({ id }, { enabled: !accessToken && status === 'authenticated' })
+  const guestTicket = trpc.wallet.getTicketGuest.useQuery({ id, accessToken: accessToken || '' }, { enabled: !!accessToken })
+  const ticketQuery = accessToken ? guestTicket : authTicket
+  const ticket = ticketQuery.data
+  const valid = ticket?.status === 'VALID'
+  const authQr = trpc.wallet.getRotatingQR.useQuery({ ticketId: id }, { enabled: !accessToken && status === 'authenticated' && valid, refetchInterval: 25_000 })
+  const guestQr = trpc.wallet.getRotatingQRGuest.useQuery({ ticketId: id, accessToken: accessToken || '' }, { enabled: !!accessToken && valid, refetchInterval: 25_000 })
+  const qrQuery = accessToken ? guestQr : authQr
+  const [showTransfer, setShowTransfer] = useState(false)
+  const [email, setEmail] = useState('')
+  const [message, setMessage] = useState('')
+  const [transferError, setTransferError] = useState('')
+  const transfer = trpc.wallet.initiateTransfer.useMutation()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (!accessToken && status === 'unauthenticated') router.replace('/auth')
+  }, [accessToken, status, router])
+  if (ticketQuery.isLoading || (!accessToken && status !== 'authenticated')) {
+    return <DeskState title="opening ticket…">{status === 'unauthenticated' && !accessToken ? 'Sign in to view your ticket.' : undefined}</DeskState>
+  }
+  if (ticketQuery.error) return <DeskState title="ticket unavailable">{ticketQuery.error.message}</DeskState>
+  if (!ticket) return <DeskState title="ticket not found" />
+  const labels: Record<string, string> = { VALID: 'valid', CHECKED_IN: 'checked in', TRANSFERRED: 'transferred', REFUNDED: 'refunded', VOIDED: 'voided' }
+  const legacyPreview = id.startsWith('demo_ticket_') || !!accessToken?.startsWith('demo_wallet_')
+  const canTransfer = valid && !accessToken && !legacyPreview
+  const qrCurrent = qrQuery.data && qrQuery.data.expiresAt > now
+  const dateLine = `${formatEventDate(ticket.event.startsAt, ticket.event.timezone)} at ${formatEventTime(ticket.event.startsAt, ticket.event.timezone)}`
+  return (
+    <section className="wc-wrap wc-page">
+      <BackLink accessToken={accessToken} />
+      <PassCard
+        art={<Poster event={ticket.event} className="wcp-art" />}
+        title={ticket.event.title}
+        dateLine={dateLine}
+        venueLine={ticket.event.venueName}
+        holder={ticket.attendeeName || ticket.attendeeEmail || ticket.order.buyerEmail}
+        tierName={ticket.ticketTier.name}
+      >
+        {valid ? (
+          qrCurrent ? (
+            <QrZone state={labels[ticket.status] || ticket.status} code={ticket.id} hint="show this code at the door. It refreshes every 25 seconds.">
+              <QRCodeSVG value={qrQuery.data!.token} size={200} bgColor="#ffffff" fgColor="#151515" level="M" marginSize={2} title="Ticket admission QR code" />
+            </QrZone>
+          ) : (
+            <div className="wcp-qr">
+              <div className="wcp-unavail">
+                <p>{qrQuery.error ? 'QR unavailable. Keep this page open and retry.' : 'Refreshing admission code…'}</p>
+                <button className="sf-button sf-button--secondary" onClick={() => qrQuery.refetch()} disabled={qrQuery.isFetching}>Refresh</button>
+              </div>
+            </div>
+          )
+        ) : (
+          <div className="wcp-qr">
+            <p className="wcp-qr-state">{labels[ticket.status] || ticket.status}</p>
+            <div className="wcp-unavail">{ticket.status === 'CHECKED_IN' ? 'Already checked in.' : 'This ticket is no longer active.'}</div>
+            <p className="wcp-code">{ticket.id}</p>
+          </div>
+        )}
+      </PassCard>
+      <div className="wcp-actions">
+        <Link className="sf-button sf-button--ghost" href={`/events/${ticket.event.slug}`}>Event details</Link>
+      </div>
+      {canTransfer && (
+        <div className="wcp-transfer">
+          <button className="sf-button sf-button--ghost" aria-expanded={showTransfer} onClick={() => setShowTransfer(!showTransfer)}>
+            Transfer ticket
+          </button>
+          {showTransfer && (
+            <form
+              className="sf-form"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                setTransferError('')
+                setMessage('')
+                try {
+                  await transfer.mutateAsync({ ticketId: id, recipientEmail: email.trim() })
+                  const result = await authTicket.refetch()
+                  if (result.data?.status !== 'TRANSFERRED') throw new Error('Transfer was submitted, but the updated ticket could not be confirmed. Refresh before retrying.')
+                  setMessage('Ticket transferred. This QR is no longer valid.')
+                  setShowTransfer(false)
+                } catch (cause) {
+                  setTransferError(cause instanceof Error ? cause.message : 'Transfer failed.')
+                }
+              }}
+            >
+              <label className="sf-field">
+                <span className="sf-field__label">Recipient email</span>
+                <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              </label>
+              <p className="sf-field__help">Transferring invalidates your ticket and assigns it to this recipient.</p>
+              <button className="sf-button sf-button--primary" disabled={transfer.isPending}>
+                {transfer.isPending ? 'Transferring…' : 'Send transfer'}
+              </button>
+            </form>
+          )}
+          {transferError && <p className="wco2-error" role="alert">{transferError}</p>}
+          <p role="status">{message}</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function TicketContent() {
+  const { id } = useParams<{ id: string }>()
+  const params = useSearchParams()
+  const isDemo = usePortfolioMode()
+  return isDemo ? <PreviewTicket id={id} /> : <LiveTicket id={id} accessToken={params.get('access')} />
+}
+
 export default function TicketDetailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#030303] px-6 py-10">
-          <div className="mx-auto max-w-[1180px]">
-            <PassSkeleton />
-          </div>
-        </div>
-      }
-    >
-      <TicketDetailContent />
-    </Suspense>
+    <AppShell footer={false}>
+      <Suspense fallback={<DeskState title="Opening ticket…" />}>
+        <TicketContent />
+      </Suspense>
+    </AppShell>
   )
 }

@@ -40,4 +40,3 @@ export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   return next({ ctx: { ...ctx, user: ctx.user } })
 })
 
-export const middleware = t.middleware

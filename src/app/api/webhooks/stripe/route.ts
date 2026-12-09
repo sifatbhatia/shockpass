@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
-import { prisma } from '@/lib/prisma'
-import { fulfillOrder } from '@/lib/order-fulfillment'
+
+
 import { isStripeConfigured } from '@/lib/stripe'
 
 export const runtime = 'nodejs'
@@ -29,6 +29,11 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
   }
+
+  const [{ prisma }, { fulfillOrder }] = await Promise.all([
+    import('@/lib/prisma'),
+    import('@/lib/order-fulfillment'),
+  ])
 
   if (event.type === 'payment_intent.succeeded') {
     const paymentIntent = event.data.object as Stripe.PaymentIntent

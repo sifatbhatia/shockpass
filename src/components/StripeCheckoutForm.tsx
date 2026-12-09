@@ -1,61 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
-import toast from 'react-hot-toast'
-
-type StripePaymentFormProps = {
-  walletAccessToken: string
-  onSuccess: (walletAccessToken: string, paymentIntentId: string) => void
-  buttonLabel?: string
-  disabled?: boolean
-}
-
-export function StripePaymentForm({
-  walletAccessToken,
-  onSuccess,
-  buttonLabel = 'Pay now',
-  disabled,
-}: StripePaymentFormProps) {
-  const stripe = useStripe()
-  const elements = useElements()
-  const [loading, setLoading] = useState(false)
-
-  const handlePay = async () => {
-    if (!stripe || !elements) return
-    setLoading(true)
-    try {
-      const { error, paymentIntent } = await stripe.confirmPayment({
-        elements,
-        redirect: 'if_required',
-      })
-      if (error) {
-        toast.error(error.message || 'Payment failed')
-        return
-      }
-      if (paymentIntent?.status === 'succeeded') {
-        onSuccess(walletAccessToken, paymentIntent.id)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <PaymentElement options={{ layout: 'tabs' }} />
-      <button
-        type="button"
-        onClick={handlePay}
-        disabled={!stripe || loading || disabled}
-        className="w-full h-14 rounded-[999px] bg-acid text-bg font-semibold text-sm hover:bg-[#ff6f3d] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40 disabled:text-muted disabled:hover:bg-acid disabled:hover:translate-y-0 transition-all duration-200"
-      >
-        {loading ? 'Processing...' : buttonLabel}
-      </button>
-      <p className="text-xs text-muted text-center">Apple Pay / Google Pay available where supported</p>
-    </div>
-  )
-}
 
 export function HoldTimer({ expiresAt }: { expiresAt: Date | string }) {
   const [remaining, setRemaining] = useState('')
@@ -86,7 +31,7 @@ export function HoldTimer({ expiresAt }: { expiresAt: Date | string }) {
 
   const stateStyles = {
     normal: 'text-acid',
-    warm: 'text-[#ff9f66]',
+    warm: 'wc-muted',
     urgent: 'text-danger',
     expired: 'text-muted line-through',
   }

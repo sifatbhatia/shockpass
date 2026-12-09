@@ -49,29 +49,29 @@ export const scanRouter = {
         result = 'REFUNDED'
       } else {
         const tierName = matchedTicket.ticketTier.name.toLowerCase()
-        if (tierName.includes('guest')) {
-          result = 'GUESTLIST'
-        } else if (tierName.includes('vip')) {
-          result = 'VIP'
-        } else {
-          result = 'VALID'
-        }
-        await prisma.ticket.update({
-          where: { id: matchedTicket.id },
-          data: { status: 'CHECKED_IN', checkedInAt: new Date(), checkedInBy: ctx.user.id },
-        })
+        result = tierName.includes('guest') ? 'GUESTLIST' : tierName.includes('vip') ? 'VIP' : 'VALID'
       }
 
       if (matchedTicket) {
-        await prisma.scanLog.create({
-          data: {
-            eventId,
-            ticketId: matchedTicket.id,
-            scannedBy: ctx.user.id,
-            result,
-            deviceInfo,
-          },
+        const matched = matchedTicket
+        const outcome = await prisma.$transaction(async tx => {
+          let scanResult = result
+          if (scanResult === 'VALID' || scanResult === 'VIP' || scanResult === 'GUESTLIST') {
+            const changed = await tx.ticket.updateMany({
+              where: { id: matched.id, eventId, status: 'VALID' },
+              data: { status: 'CHECKED_IN', checkedInAt: new Date(), checkedInBy: ctx.user.id },
+            })
+            if (changed.count !== 1) {
+              const current = await tx.ticket.findUniqueOrThrow({ where: { id: matched.id } })
+              scanResult = current.status === 'CHECKED_IN' ? 'ALREADY_SCANNED' : 'REFUNDED'
+            }
+          }
+          const persisted = await tx.ticket.findUniqueOrThrow({ where: { id: matched.id } })
+          await tx.scanLog.create({ data: { eventId, ticketId: matched.id, scannedBy: ctx.user.id, result: scanResult, deviceInfo } })
+          return { result: scanResult, checkedInAt: persisted.checkedInAt }
         })
+        result = outcome.result
+        matchedTicket.checkedInAt = outcome.checkedInAt
       }
 
       return {
@@ -103,22 +103,16 @@ export const scanRouter = {
       if (ticket.status === 'CHECKED_IN') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Already checked in' })
       if (ticket.status === 'REFUNDED' || ticket.status === 'VOIDED') throw new TRPCError({ code: 'BAD_REQUEST', message: 'Ticket invalid' })
 
-      await prisma.ticket.update({
-        where: { id: ticket.id },
-        data: { status: 'CHECKED_IN', checkedInAt: new Date(), checkedInBy: ctx.user.id },
+      const persisted = await prisma.$transaction(async tx => {
+        const changed = await tx.ticket.updateMany({
+          where: { id: ticket.id, eventId: input.eventId, status: 'VALID' },
+          data: { status: 'CHECKED_IN', checkedInAt: new Date(), checkedInBy: ctx.user.id },
+        })
+        if (changed.count !== 1) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Ticket was already admitted or is no longer valid' })
+        await tx.scanLog.create({ data: { eventId: input.eventId, ticketId: ticket.id, scannedBy: ctx.user.id, result: 'VALID', deviceInfo: { manual: true } } })
+        return tx.ticket.findUniqueOrThrow({ where: { id: ticket.id }, include: { ticketTier: true, event: true } })
       })
-
-      await prisma.scanLog.create({
-        data: {
-          eventId: input.eventId,
-          ticketId: ticket.id,
-          scannedBy: ctx.user.id,
-          result: 'VALID',
-          deviceInfo: { manual: true },
-        },
-      })
-
-      return { success: true, ticket }
+      return { success: true, ticket: persisted }
     }),
 
   search: organizerProcedure

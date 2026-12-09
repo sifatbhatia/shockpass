@@ -6,7 +6,7 @@ export const siteConfig = {
   url: process.env.NEXT_PUBLIC_APP_URL ?? `https://${BRAND.domain}`,
   name: BRAND.name,
   tagline: BRAND.tagline,
-  ogImage: `${process.env.NEXT_PUBLIC_APP_URL ?? `https://${BRAND.domain}`}${BRAND.logo.og}`,
+  ogImage: `${process.env.NEXT_PUBLIC_APP_URL ?? `https://${BRAND.domain}`}/og-willcall.png`,
 } as const
 
 type PageMetaInput = {
@@ -27,9 +27,11 @@ export function buildPageMetadata({
   keywords,
 }: PageMetaInput): Metadata {
   const url = `${siteConfig.url}${path}`
+  const pageTitle = title === BRAND.name || title.startsWith(`${BRAND.name},`) || title.endsWith(` | ${BRAND.name}`) ? title : `${title} | ${BRAND.name}`
+  const shareImages = images ? (Array.isArray(images) ? images : [images]).map(image => typeof image === 'string' || image instanceof URL ? image : image.url) : [siteConfig.ogImage]
 
   return {
-    title,
+    title: { absolute: pageTitle },
     description,
     keywords,
     alternates: { canonical: url },
@@ -47,21 +49,21 @@ export function buildPageMetadata({
           },
         },
     openGraph: {
-      title,
+      title: pageTitle,
       description,
       url,
       siteName: siteConfig.name,
       type: 'website',
       locale: 'en_US',
       images: images ?? [
-        { url: siteConfig.ogImage, width: 512, height: 512, alt: `${siteConfig.name} logo` },
+        { url: siteConfig.ogImage, width: 1200, height: 630, alt: 'WillCall, events, tickets and check-in' },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title,
+      title: pageTitle,
       description,
-      images: [siteConfig.ogImage],
+      images: shareImages,
     },
   }
 }
@@ -69,8 +71,8 @@ export function buildPageMetadata({
 export const pageMetadata = {
   home: () =>
     buildPageMetadata({
-      title: `${BRAND.name} — Ticket drops for rooms that sell out`,
-      description: `${BRAND.tagline} Live drops, fast checkout, and wallet passes for rooms that sell out.`,
+      title: 'WillCall | event tickets and organizer tools',
+      description: BRAND.tagline,
       path: '/',
       keywords: ['ticket drops', 'event ticketing', 'guest checkout', 'wallet tickets', 'door scanning'],
     }),
@@ -78,7 +80,7 @@ export const pageMetadata = {
   events: () =>
     buildPageMetadata({
       title: COPY.findTheDrop,
-      description: 'Live drops, upcoming rooms, and sellout campaigns ranked by demand.',
+      description: 'Find an independent music night, read the details, and choose your tickets.',
       path: '/events',
       keywords: ['live events', 'ticket drops', 'concert tickets', 'club tickets', 'event discovery'],
     }),
@@ -87,7 +89,7 @@ export const pageMetadata = {
     buildPageMetadata({
       title: 'For organizers',
       description:
-        'Launch ticket drops with human-made pages, short checkout, wallet passes, and door scanning.',
+        'Publish event pages, manage ticket allocations, and keep the guest list ready for the door.',
       path: '/organizers',
       keywords: ['event organizer software', 'ticketing platform', 'sell tickets online', 'door scanning', 'Stripe ticketing'],
     }),
@@ -98,22 +100,23 @@ export const pageMetadata = {
     description: string
     posterUrl?: string | null
     slug: string
-  }) =>
+  }, preview = false) =>
     buildPageMetadata({
-      title: `${event.title} · ${BRAND.name}`,
-      description:
-        event.subtitle?.trim() ||
-        event.description.replace(/\s+/g, ' ').trim().slice(0, 160),
+      title: `${preview ? 'Preview | ' : ''}${event.title} | ${BRAND.name}`,
+      description: preview
+        ? `Fictional event for the WillCall portfolio preview. No real tickets or admission. ${event.subtitle?.trim() || ''}`.trim()
+        : event.subtitle?.trim() || event.description.replace(/\s+/g, ' ').trim().slice(0, 160),
+      noIndex: preview,
       path: `/events/${event.slug}`,
       images: event.posterUrl
         ? [{ url: event.posterUrl, alt: `${event.title} poster` }]
         : undefined,
     }),
 
-  checkout: (eventTitle: string, slug: string) =>
-    buildPageMetadata({
-      title: `${COPY.completeOrder} · ${eventTitle} · ${BRAND.name}`,
-      description: COPY.secureCheckout,
+  checkout: (eventTitle: string, slug: string, preview = false) =>
+      buildPageMetadata({
+        title: `${preview ? 'Preview checkout' : COPY.completeOrder} | ${eventTitle} | ${BRAND.name}`,
+        description: preview ? 'Create a browser-local sample booking. No payment, email delivery or real admission.' : 'Review ticket availability and complete your order.',
       path: `/events/${slug}/checkout`,
       noIndex: true,
     }),
@@ -121,7 +124,7 @@ export const pageMetadata = {
   wallet: () =>
     buildPageMetadata({
       title: COPY.myWallet,
-      description: 'Your Willcall passes — rotating QR codes ready at the door.',
+      description: 'Your event tickets and admission codes.',
       path: '/wallet',
       noIndex: true,
     }),
@@ -153,7 +156,7 @@ export const pageMetadata = {
   newDrop: () =>
     buildPageMetadata({
       title: COPY.openNewDrop,
-      description: 'Set your poster, tiers, and go live with a drop-first sales page.',
+      description: 'Create an event page with a venue, poster, and ticket allocations.',
       path: '/dashboard/events/new',
       noIndex: true,
     }),

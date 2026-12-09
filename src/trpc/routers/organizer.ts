@@ -6,6 +6,49 @@ import { createStripeConnectClient } from '@/lib/stripe'
 import { eachDayOfInterval, format, subDays, startOfDay, endOfDay } from 'date-fns'
 
 export const organizerRouter = {
+  // A single authorized snapshot for the authored operations UI. No sample fallback.
+  workspace: organizerProcedure
+    .input(z.object({ eventId: z.string().optional() }))
+    .query(async ({ input, ctx }) => {
+      if (input.eventId) {
+        const event = await prisma.event.findUnique({ where: { id: input.eventId } })
+        if (!event) throw new TRPCError({ code: 'NOT_FOUND', message: 'Event not found' })
+        if (event.organizerId !== ctx.user.id && ctx.user.role !== 'ADMIN') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: 'Not authorized' })
+        }
+      }
+      const [events, tickets, profile] = await Promise.all([
+        prisma.event.findMany({
+          where: { organizerId: ctx.user.id },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            ticketTiers: { orderBy: { sortOrder: 'asc' } },
+            _count: { select: { tickets: true } },
+          },
+        }),
+        input.eventId ? prisma.ticket.findMany({
+          where: { eventId: input.eventId },
+          orderBy: { createdAt: 'desc' },
+          include: { ticketTier: true, event: true, order: { select: { id: true, buyerEmail: true, createdAt: true } } },
+        }) : Promise.resolve([]),
+        prisma.user.findUnique({ where: { id: ctx.user.id }, select: { name: true, email: true, organizerSlug: true, organizerCity: true } }),
+      ])
+      // Admins may open a managed event even when it belongs to another organizer.
+      if (input.eventId && !events.some(event => event.id === input.eventId)) {
+        const managed = await prisma.event.findUniqueOrThrow({
+          where: { id: input.eventId },
+          include: { ticketTiers: { orderBy: { sortOrder: 'asc' } }, _count: { select: { tickets: true } } },
+        })
+        events.push(managed)
+      }
+      const admissions = await prisma.ticket.groupBy({
+        by: ['eventId'],
+        where: { eventId: { in: events.map(event => event.id) }, status: 'CHECKED_IN' },
+        _count: { _all: true },
+      })
+      return { events: events.map(event => ({ ...event, admittedCount: admissions.find(row => row.eventId === event.id)?._count._all ?? 0 })), tickets, profile }
+    }),
+
   dashboard: organizerProcedure
     .input(z.object({ eventId: z.string() }))
     .query(async ({ input, ctx }) => {

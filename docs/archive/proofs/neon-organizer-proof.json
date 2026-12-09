@@ -1,0 +1,18 @@
+{
+  "executedAt": "2026-10-10T17:30:52.677Z",
+  "origin": "https://willcall.siftion.com",
+  "sessionVerified": true,
+  "sessionUserId": "showcase_organizer",
+  "sessionRole": "ORGANIZER",
+  "organizerInventoryReadBack": true,
+  "bookingId": "cmv2o74l60000psp7wcq6k05q",
+  "ticketId": "cmv2o775q0001psp73uitvx2x",
+  "browserScannerSubmission": true,
+  "checkInVerified": true,
+  "startingTicketStatus": "VALID",
+  "admissionRecordedThisRun": true,
+  "persistedTicketStatus": "CHECKED_IN",
+  "duplicateAdmissionRejected": true,
+  "paymentCollected": false,
+  "emailSent": false
+}
