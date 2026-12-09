@@ -13,7 +13,7 @@ export default {
   publicDir: '..',
   defaultTheme: 'light',
   chip: '/brand/willcall-app-icon.svg',
-  heroLogo: false,
+  heroLogo: '/brand/willcall-logo-lockup-paper.svg',
   favicon: '/brand/willcall-app-icon.svg',
   brandFile: '/brand/brand.md',
   preload: ['/sifui/assets/SifUI-Regular.woff2', '/sifui/assets/SifUI-Semibold.woff2'],
