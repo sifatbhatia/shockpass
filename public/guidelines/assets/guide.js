@@ -248,11 +248,14 @@
   }
 
   /* ---------- essentials drawer ---------- */
-  const essTab = $('.g-ess-tab');
+  const essTriggers = $$('.g-ess-tab, .g-ess-btn');
   const essPanel = $('#g-ess-panel');
-  if (essTab && essPanel) {
+  // focus goes back to whichever trigger is visible (edge tab on desktop, float-nav button on phones)
+  const essTab = { focus: () => (essTriggers.find(t => t.offsetParent !== null) || essTriggers[0]).focus(),
+    getAttribute: () => String(essPanel && essPanel.classList.contains('is-open')), contains: n => essTriggers.some(t => t.contains(n)) };
+  if (essTriggers.length && essPanel) {
     const setOpen = open => {
-      essTab.setAttribute('aria-expanded', String(open));
+      essTriggers.forEach(t => t.setAttribute('aria-expanded', String(open)));
       essPanel.classList.toggle('is-open', open);
       if (open) {
         essPanel.removeAttribute('inert');
@@ -263,7 +266,7 @@
         if (essPanel.contains(document.activeElement)) essTab.focus();
       }
     };
-    essTab.addEventListener('click', () => setOpen(essTab.getAttribute('aria-expanded') !== 'true'));
+    essTriggers.forEach(t => t.addEventListener('click', () => setOpen(essTab.getAttribute('aria-expanded') !== 'true')));
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && essTab.getAttribute('aria-expanded') === 'true') { setOpen(false); essTab.focus(); }
     });

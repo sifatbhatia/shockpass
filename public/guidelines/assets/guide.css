@@ -624,3 +624,15 @@ a { color: inherit; }
   }
   .g-ess-panel.is-open { transform: translateY(0); }
 }
+
+/* ---------- phones: the cover clears the float nav; Essentials lives in the float nav ---------- */
+.g-ess-btn { display: none; }
+@media (max-width: 860px) {
+  .g-hero.is-cover { min-height: min(76svh, 640px); padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .g-ess-tab { display: none; }
+  .g-ess-btn { display: inline-flex; }
+  .g-ess-btn svg { width: 20px; height: 20px; }
+  .g-ess-btn[aria-expanded="true"] { color: var(--ink); background: var(--tile); }
+  .g-ess-panel { z-index: 39; }
+  .g-ess-panel .g-ess-inner { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
