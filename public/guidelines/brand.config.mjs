@@ -61,21 +61,9 @@ export default {
     },
   },
 
-  // The cover is a ticket: the wordmark on the main part, a perforated tear line with punched notches, the title on the stub.
+  // The cover is a roll of tickets: rows of perforated tear lines with punched notches, faded behind the title.
   hero: {
-    art: {
-      style: 'inset:0',
-      html: `<style>
-        .wc-band{position:absolute;left:0;right:0;top:0;bottom:calc(64px + 1.84 * clamp(56px,14cqw,190px))}
-        .wc-band img{position:absolute;right:6%;top:0;bottom:0;margin:auto 0;width:clamp(180px,38%,520px);height:auto}
-        .wc-tear{position:absolute;left:0;right:0;bottom:calc(64px + 1.84 * clamp(56px,14cqw,190px));height:0}
-        .wc-tear i{position:absolute;left:36px;right:36px;top:-1px;height:2px;border-radius:2px;background:repeating-linear-gradient(90deg,rgba(239,238,233,.4) 0 12px,transparent 12px 24px)}
-        .wc-tear b{position:absolute;top:-18px;width:36px;height:36px;border-radius:50%;background:var(--canvas)}
-        .wc-tear b:first-child{left:-18px}.wc-tear b:last-child{right:-18px}
-      </style>
-      <div class="wc-band"><img src="/brand/willcall-logo-wordmark-paper.svg" alt=""></div>
-      <div class="wc-tear"><b></b><i></i><b></b></div>`,
-    },
+    art: { type: 'pattern', motif: 'perforation', alpha: 0.11, size: 1.1 },
   },
 
   pages: [
