@@ -982,3 +982,17 @@ body { overflow-x: clip; }
   .wc-tk-main { padding-right: 14px; }
   .wc-tk-price { padding-left: 16px; font-size: 20px; }
 }
+
+/* Organizers page: copy and the ticket stack side by side, then the three steps on a panel band. */
+.wor-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(40px, 6vw, 96px); align-items: center; padding-block: clamp(56px, 8vw, 120px) clamp(72px, 9vw, 128px); }
+.wor-copy .wc-h1 { max-width: 12ch; }
+.wor-copy .wc-lead { margin-top: 24px; max-width: 36ch; color: var(--sf-muted); }
+.wor-actions { margin-top: 36px; gap: 24px; }
+.wor-hero .wc-tks--light { margin-top: 0; justify-self: end; }
+.wor-steps { background: var(--sf-panel); padding-block: clamp(64px, 8vw, 112px); }
+.wor-steps .wc-h2 { margin: 0 0 clamp(32px, 5vw, 56px); }
+@media (max-width: 900px) {
+  .wor-hero { grid-template-columns: 1fr; }
+  .wor-hero .wc-tks--light { justify-self: stretch; }
+}
+.wc-app:has(.wor-steps) .wc-footer .wc-notch { background: var(--sf-panel); }
