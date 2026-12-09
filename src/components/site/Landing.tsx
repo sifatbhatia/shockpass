@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { CardEvent } from '@/components/site/EventCard'
 import { EventCard } from '@/components/site/EventCard'
 import { StatusChip } from '@/components/site/StatusChip'
+import { TicketStack } from '@/components/site/TicketStack'
 import { ButtonLink } from '@/components/sifui/Button'
 import { Icon } from '@/components/sifui/Icon'
 import { cityShort, formatEventDate, formatEventTime } from '@/lib/format'
@@ -99,12 +100,6 @@ function HowItWorks() {
   )
 }
 
-const STUBS = [
-  { name: 'Early Bird', price: '$35' },
-  { name: 'General', price: '$45' },
-  { name: 'VIP', price: '$85' },
-]
-
 function Organizers() {
   return (
     <section className="wc-org" aria-labelledby="org-title">
@@ -114,19 +109,7 @@ function Organizers() {
           <p>Publish an event and check people in at the door.</p>
           <ButtonLink href="/organizers" variant="paper" cap="arrow-right">for organizers</ButtonLink>
         </div>
-        <div className="wc-org-stubs" aria-hidden="true">
-          {STUBS.map((stub) => (
-            <div key={stub.name} className="wc-stub">
-              <span className="wc-notch wc-notch--l" />
-              <span className="wc-notch wc-notch--r" />
-              <div className="wc-stub-main">
-                <span className="wc-stub-name">{stub.name}</span>
-                <span className="wc-stub-price">{stub.price}</span>
-              </div>
-              <div className="wc-stub-tear" />
-            </div>
-          ))}
-        </div>
+        <TicketStack />
       </div>
     </section>
   )

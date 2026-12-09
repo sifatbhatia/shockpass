@@ -4,17 +4,12 @@ import Link from 'next/link'
 import { AppShell } from '@/components/AppShell'
 import { ButtonLink } from '@/components/sifui/Button'
 import { Icon } from '@/components/sifui/Icon'
+import { TicketStack } from '@/components/site/TicketStack'
 
 const blocks = [
   { title: 'Publish', body: 'Set ticket types, prices and when sales open.' },
   { title: 'Sell', body: 'Guests check out in a few taps. No account needed.' },
   { title: 'Check in', body: 'Scan tickets at the door or find guests by name.' },
-] as const
-
-const stubs = [
-  { name: 'Early Bird', price: '$35' },
-  { name: 'General', price: '$45' },
-  { name: 'VIP', price: '$85' },
 ] as const
 
 export function OrganizersPageView() {
@@ -41,19 +36,7 @@ export function OrganizersPageView() {
             </div>
           ))}
         </div>
-        <div className="wor-stubs" aria-hidden="true">
-          {stubs.map((stub) => (
-            <div key={stub.name} className="wc-stub">
-              <span className="wc-notch wc-notch--l" />
-              <span className="wc-notch wc-notch--r" />
-              <div className="wc-stub-main">
-                <span className="wc-stub-name">{stub.name}</span>
-                <span className="wc-stub-price">{stub.price}</span>
-              </div>
-              <div className="wc-stub-tear" />
-            </div>
-          ))}
-        </div>
+        <TicketStack className="wc-tks--light" />
       </div>
     </AppShell>
   )

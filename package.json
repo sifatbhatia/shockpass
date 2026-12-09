@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "sifui:sync": "node scripts/sifui-sync.mjs",
-    "sifui:check": "node scripts/sifui-check.mjs"
+    "sifui:check": "node scripts/sifui-check.mjs",
+    "deploy:v2": "node scripts/deploy-v2.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "1.20.9",

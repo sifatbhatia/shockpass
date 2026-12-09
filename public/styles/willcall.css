@@ -916,3 +916,69 @@ body { overflow-x: clip; }
 
 /* Footer links never pick up visited colours. */
 .wc-footer a, .wc-footer a:visited { color: var(--sf-hero-ink); }
+
+/* ── Ticket stack (organizer CTA): three tiers, three cuts ─────────────── */
+.wc-tks {
+  --tk-bg: var(--sf-hero-ink); --tk-ink: var(--sf-hero); --tk-gap: var(--sf-hero);
+  position: relative; display: grid; width: min(100%, 600px); justify-self: end;
+}
+.wc-tks--light { --tk-bg: var(--sf-panel); --tk-ink: var(--sf-ink); --tk-gap: var(--sf-paper); margin-top: 48px; justify-self: start; }
+.wc-tk-wrap {
+  /* a hairline of the background separates overlapping tickets; the soft drop gives lift */
+  filter: drop-shadow(0 -3px 0 var(--tk-gap)) drop-shadow(0 14px 22px color-mix(in srgb, var(--sf-hero) 55%, transparent));
+  transition: transform var(--sf-base) var(--sf-ease);
+}
+.wc-tk-wrap--1 { width: 74%; }
+.wc-tk-wrap--2 { width: 80%; margin: -36px 0 0 12%; }
+.wc-tk-wrap--3 { width: 86%; margin: -32px 0 0 20%; }
+.wc-tks:hover .wc-tk-wrap--1 { transform: translateY(-4px); }
+.wc-tks:hover .wc-tk-wrap--3 { transform: translateY(4px); }
+.wc-tk {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  min-height: 132px; padding: 22px clamp(24px, 4vw, 40px) 22px clamp(28px, 4.5vw, 46px);
+  background: var(--tk-bg); color: var(--tk-ink);
+}
+.wc-tk-main { display: grid; gap: 6px; padding-right: 24px; }
+.wc-tk-name { font-size: clamp(24px, 2.6vw, 34px); font-weight: 500; line-height: 1.05; letter-spacing: var(--sf-tracking-heading); }
+.wc-tk-wrap--3 .wc-tk-name { font-size: clamp(30px, 3.4vw, 44px); }
+.wc-tk-detail { font-size: 13px; font-weight: 500; text-transform: uppercase; letter-spacing: var(--sf-tracking-kicker); color: color-mix(in srgb, var(--tk-ink) 58%, var(--tk-bg)); }
+.wc-tk-price { align-self: stretch; display: flex; align-items: center; padding-left: clamp(20px, 3vw, 32px); font-size: clamp(22px, 2.2vw, 28px); font-weight: 500; font-variant-numeric: tabular-nums; border-left: 2px dashed color-mix(in srgb, var(--tk-ink) 32%, transparent); }
+.wc-tk-foot { position: absolute; left: clamp(28px, 4.5vw, 46px); right: clamp(24px, 4vw, 40px); bottom: 22px; border-top: 2px dashed color-mix(in srgb, var(--tk-ink) 26%, transparent); }
+.wc-tk--scallop { min-height: 162px; padding-bottom: 44px; }
+
+/* Early Bird: chamfered corners */
+.wc-tk--chamfer { clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px); }
+/* General: rounded body with a punched notch on each side */
+.wc-tk--notch {
+  border-radius: 16px;
+  -webkit-mask: radial-gradient(circle 18px at left center, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 18px at right center, #0000 97%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 18px at left center, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 18px at right center, #0000 97%, #000) right / 51% 100% no-repeat;
+}
+/* VIP: chamfered corners and scalloped side edges */
+.wc-tk--scallop {
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+  -webkit-mask: radial-gradient(circle 6px at 0 50%, #0000 96%, #000) left 0 top 8px / 51% 20px repeat-y, radial-gradient(circle 6px at 100% 50%, #0000 96%, #000) right 0 top 8px / 51% 20px repeat-y;
+  mask: radial-gradient(circle 6px at 0 50%, #0000 96%, #000) left 0 top 8px / 51% 20px repeat-y, radial-gradient(circle 6px at 100% 50%, #0000 96%, #000) right 0 top 8px / 51% 20px repeat-y;
+}
+@media (max-width: 900px) {
+  .wc-tks { justify-self: stretch; width: 100%; margin-top: 8px; }
+  .wc-tk { min-height: 104px; }
+  .wc-tk--scallop { min-height: 132px; }
+}
+@media (prefers-reduced-motion: reduce) { .wc-tks:hover .wc-tk-wrap--1, .wc-tks:hover .wc-tk-wrap--3 { transform: none; } }
+
+/* Ticket stack fit: the next ticket overlaps only empty space, never the text. */
+.wc-tk { align-items: start; padding-top: 26px; padding-bottom: 58px; min-height: 0; }
+.wc-tk--scallop { padding-bottom: 52px; }
+.wc-tk-price { align-self: start; padding-top: 2px; padding-bottom: 6px; min-height: 52px; }
+.wc-tk-wrap--2 { margin-top: -34px; }
+.wc-tk-wrap--3 { margin-top: -34px; }
+.wc-tk-detail { white-space: nowrap; }
+@media (max-width: 600px) {
+  .wc-tk-wrap--1 { width: 86%; }
+  .wc-tk-wrap--2 { width: 90%; margin-left: 6%; }
+  .wc-tk-wrap--3 { width: 94%; margin-left: 6%; }
+  .wc-tk { padding: 20px 20px 50px 24px; }
+  .wc-tk-main { padding-right: 14px; }
+  .wc-tk-price { padding-left: 16px; font-size: 20px; }
+}

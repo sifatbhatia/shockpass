@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "willcall-v2",
+  "account_id": "530124a046624db096f4f296574569bf",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-07",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "willcallv2.siftion.com", "custom_domain": true, "zone_name": "siftion.com" }],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "willcall-v2" }],
+  "vars": {
+    "WILLCALL_MODE": "preview",
+    "NEXT_PUBLIC_WILLCALL_MODE": "preview",
+    "NEXT_PUBLIC_APP_URL": "https://willcallv2.siftion.com",
+    "NEXTAUTH_URL": "https://willcallv2.siftion.com"
+  },
+  "observability": { "enabled": false }
+}

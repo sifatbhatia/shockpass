@@ -2,7 +2,7 @@
 
 **Event tickets and organizer tools.** Find a show, check out as a guest, keep the ticket in your wallet, and walk in. Organizers publish events, set ticket types, see their guest list and check people in at the door.
 
-Live preview: **[willcall.siftion.com](https://willcall.siftion.com/)** — sample events, no real payments.
+Live preview: **[willcallv2.siftion.com](https://willcallv2.siftion.com/)** (this redesign) — sample events, no real payments.
 
 ![WillCall home page](docs/screenshots/willcall-home.png)
 
@@ -56,6 +56,7 @@ Open [localhost:3000](http://localhost:3000). With no `DATABASE_URL`, the app ru
 | `yarn sifui:sync` | Copies the latest SifUI release into `public/sifui/` |
 | `yarn sifui:check` | Fails if the vendored SifUI differs from its source |
 | `yarn build:cloudflare` / `yarn deploy` | Cloudflare build and deploy |
+| `yarn deploy:v2` | Deploy this redesign to [willcallv2.siftion.com](https://willcallv2.siftion.com/) in preview mode |
 
 > On Windows, build from an NTFS drive. Turbopack needs symlinks and junctions that exFAT drives do not support.
 
